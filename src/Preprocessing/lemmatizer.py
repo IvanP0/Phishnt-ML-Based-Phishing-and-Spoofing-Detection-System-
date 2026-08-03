@@ -36,5 +36,3 @@ def lemmatize(tokens: list[str]) -> list[str]:
         updated_list.append(lem)
 
     return updated_list
-
-print(lemmatize(token_list))

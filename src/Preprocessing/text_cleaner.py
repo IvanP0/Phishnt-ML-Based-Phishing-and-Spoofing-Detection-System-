@@ -52,7 +52,3 @@ def remove_stopwords(tokens: list[str]) -> list[str]:
     return final_list
 
 
-plain_text = strip_html(sample_email["body"])
-tokens = tokenize(plain_text)
-clean_tokens = remove_stopwords(tokens)
-print(clean_tokens)

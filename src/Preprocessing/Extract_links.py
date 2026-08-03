@@ -38,5 +38,3 @@ def extract_links(raw_body: str) -> list[str]:
 
     return links
 
-result = extract_links(sample_email["body"])
-print(result)
