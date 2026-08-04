@@ -42,4 +42,5 @@ def preprocessing(email: dict) -> dict:
     }
     return processed_email
 
-print(preprocessing(sample_email))
+if __name__ == "__main__":
+    print(preprocessing(sample_email))
