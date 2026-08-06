@@ -1,38 +1,13 @@
-PHISHING_KEYWORDS = {
-    "urgent",
-    "verify",
-    "confirm",
-    "suspend",
-    "suspended",
-    "immediately",
-    "click",
-    "expire",
-    "expires",
-    "password",
-    "account",
-    "security",
-    "unauthorized",
-    "login",
-    "update",
-}
-example_token = [
-    "dear",
-    "user",
-    ",",
-    "detected",
-    "unusual",
-    "activity",
-    "account",
-    ".",
-    "click",
-    "verify",
-    "identity",
-    "immediately",
-    "account",
-    "suspended",
-    ".",
-]
+import pandas as pd
 
+def load_phishing_keywords(path: str = "data/processed/phishing_keywords.csv") -> set[str]:
+    """
+    Loads the phishing/urgency keyword list from CSV.
+    """
+    df = pd.read_csv(path)
+    return set(df["keyword"])
+
+PHISHING_KEYWORDS = load_phishing_keywords()
 
 def lexicon_score(tokens: list[str]) -> float:
     """
@@ -49,5 +24,10 @@ def lexicon_score(tokens: list[str]) -> float:
 
     return score
 
-
-print(lexicon_score(example_token))
+if __name__ == "__main__":
+    example_token = [
+        "dear", "user", ",", "detected", "unusual", "activity", "account",
+        ".", "click", "verify", "identity", "immediately", "account",
+        "suspended", ".",
+    ]
+    print(lexicon_score(example_token))
