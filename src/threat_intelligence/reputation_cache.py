@@ -1,9 +1,8 @@
 import json
 import os
-from pathlib import Path
 
 CACHE_PATH = "data/processed/reputation_cache.json"
-
+BLACKLIST_THRESHOLD = 0.85  
 
 def load_cache() -> dict:
     """
@@ -24,11 +23,12 @@ def save_cache(cache: dict) -> None:
         json.dump(cache, f, indent=2)
 
 
-def get_cached_or_fetch(domain: str, fetch_function) -> float:
+def get_reputation(domain: str, fetch_function) -> float:
     """
-    Checks the cache for a domain's reputation score first.
-    If not cached, calls fetch_function(domain) to get a fresh
-    score from VirusTotal, then saves it to the cache.
+    Checks the cache first. If not cached, fetches from VirusTotal
+    and caches the result. Domains scoring above BLACKLIST_THRESHOLD
+    are effectively treated as blacklisted on all future lookups,
+    since they're served instantly from cache without re-querying.
     """
     cache = load_cache()
 
@@ -40,3 +40,14 @@ def get_cached_or_fetch(domain: str, fetch_function) -> float:
     save_cache(cache)
 
     return score
+
+
+def is_blacklisted(domain: str) -> bool:
+    """
+    Checks if a domain's cached score exceeds the blacklist threshold.
+    Returns False if the domain hasn't been looked up yet.
+    """
+    cache = load_cache()
+    return cache.get(domain, 0.0) >= BLACKLIST_THRESHOLD
+
+

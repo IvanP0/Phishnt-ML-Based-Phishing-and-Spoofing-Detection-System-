@@ -8,7 +8,7 @@ from src.feature_engineering.lexicon_scoring import lexicon_score
 from src.feature_engineering.scoring.link_entropy import calculate_link_entropy
 from src.feature_engineering.LaterUse.data_prep import load_dataset, dataframe_to_email_list
 from src.Preprocessing.pipeline import preprocessing
-
+from src.feature_engineering.tokenizer_utils import extract_domain
 
 def extract_features(preprocessed_emails: list[dict], reputation_scores: list[float],
                       tfidf_vectorizer, ngram_vectorizer):

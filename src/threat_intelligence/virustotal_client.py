@@ -12,10 +12,7 @@ BASE_URL = "https://www.virustotal.com/api/v3/domains"
 
 
 def check_domain_reputation(domain: str) -> float:
-    """
-    Queries the VirusTotal API for a domain's reputation.
-    Returns a score from 0.0 (safe) to 1.0 (highly malicious).
-    """
+
     header = {"x-apikey": API_KEY}
     report = requests.get(f"{BASE_URL}/{domain}", headers=header)
     if report.status_code != 200:
