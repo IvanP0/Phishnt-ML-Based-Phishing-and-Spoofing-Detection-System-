@@ -1,14 +1,14 @@
-PUBLIC INTERFACE (called from app.py):
+
+'''PUBLIC INTERFACE (called from app.py):
     render_dashboard_tab() -> None
 
 Depends on:
     modules.module6_risk_scoring.FEATURE_IMPORTANCE
     modules.module8_result_store.load_feedback_stats, clear_scan_history,
-        build_executive_report_csv
-"""
+        build_executive_report_csv'''
+
 
 from collections import Counter
-
 import streamlit as st
 import plotly.graph_objects as go
 
