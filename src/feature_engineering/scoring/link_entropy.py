@@ -1,14 +1,7 @@
 from urllib.parse import urlparse
 import math
+from src.feature_engineering.tokenizer_utils import extract_domain
 example_link = "http://paypal.com@malicious-site.com/login"
-
-def extract_domain(url: str) -> str:
-
-    parsed = urlparse(url)
-    domain = parsed.netloc
-
-    return domain
-
 
 
 def link_enthropy_calc(link: str) -> float:
