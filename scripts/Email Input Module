@@ -1,0 +1,368 @@
+"""
+MODULE 1 -- EMAIL INPUT MODULE (INTERFACE)
+============================================
+Owner: Gyanendra 
+
+
+"""
+
+import re
+import random
+import email
+from email import policy
+from collections import Counter
+
+import streamlit as st
+import plotly.graph_objects as go
+
+from modules import module6_risk_scoring as risk_engine
+from modules import module8_result_store as result_store
+
+PHISHING_SAMPLES = [
+    ("verify-account@bank-secure-login.xyz", "URGENT: Your account has been suspended",
+     "Dear customer, your account has been suspended due to unusual activity. "
+     "Click here immediately to verify your password and confirm your identity: "
+     "http://bit.ly/verify-account-now. Act now or your account will expire in 24 hours!!!"),
+    ("prize-winner@lottery-claim.net", "Congratulations! You are a WINNER",
+     "Dear user, you have been selected as a WINNER of our free gift prize draw. Click "
+     "the link below immediately to claim before it expires: http://tinyurl.com/claim-prize"),
+    ("security@paypa1-support.com", "Your PayPal account limited - action required",
+     "Dear valued customer, we noticed unusual activity on your account. Please confirm "
+     "your identity and update your payment details immediately or your account will be closed. "
+     "http://192.168.44.10/paypal-verify"),
+]
+
+SAFE_SAMPLES = [
+    ("newsletter@techcrunch.com", "This week in tech",
+     "Hi there, here is this week's roundup of top tech stories. Thanks for reading, see you next week."),
+    ("hr@yourcompany.com", "Reminder: Team meeting tomorrow at 10am",
+     "Hi team, just a reminder that we have our weekly sync tomorrow at 10am in the main "
+     "conference room. Please bring your project updates. Thanks, Sam"),
+    ("noreply@github.com", "Your weekly digest is ready",
+     "Hello, here is a summary of activity on your repositories this week. Log in to your "
+     "dashboard at your convenience to see the full report."),
+]
+
+
+def parse_eml(uploaded_file) -> dict:
+    """Parses a .eml/.txt file into sender/subject/body plus the
+    header-level artifacts (Reply-To, Authentication-Results, attachment
+    filenames) that feed the deeper checks in Module 6."""
+    raw_bytes = uploaded_file.read()
+    result = {
+        "filename": getattr(uploaded_file, "name", "uploaded.eml"),
+        "sender": "unknown", "subject": "(no subject)", "body": "",
+        "reply_to": "", "auth_results": "", "attachments": [],
+    }
+    try:
+        msg = email.message_from_bytes(raw_bytes, policy=policy.default)
+        result["sender"] = msg.get("From", "unknown")
+        result["subject"] = msg.get("Subject", "(no subject)")
+        result["reply_to"] = msg.get("Reply-To", "")
+        result["auth_results"] = msg.get("Authentication-Results", "")
+
+        body = ""
+        if msg.is_multipart():
+            for part in msg.walk():
+                disp = str(part.get("Content-Disposition", ""))
+                filename = part.get_filename()
+                if filename and "attachment" in disp.lower():
+                    result["attachments"].append(filename)
+                elif part.get_content_type() == "text/plain" and not body:
+                    try:
+                        body = part.get_content()
+                    except Exception:
+                        pass
+        else:
+            body = msg.get_content()
+        result["body"] = body
+    except Exception:
+        result["body"] = raw_bytes.decode(errors="ignore")
+    return result
+
+
+def init_session_state() -> None:
+    """Sets up every session_state key this module (and the modules that
+    read its output, like Module 7) rely on. Call once from app.py before
+    rendering any tab."""
+    defaults = {
+        "scans": [], "keyword_counter": Counter(), "last_result": None,
+        "email_body": "", "email_sender": "", "email_subject": "",
+        "email_reply_to": "", "email_auth_results": "", "email_attachments": [],
+        "batch_results": [],
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+    if "history_loaded" not in st.session_state:
+        st.session_state.scans = result_store.load_scan_history()
+        for h in st.session_state.scans:
+            st.session_state.keyword_counter.update(h["keywords"])
+        st.session_state.history_loaded = True
+
+
+def _render_verdict_banner() -> None:
+    r = st.session_state.last_result
+    if not r:
+        return
+    danger = r["risk_tier"] in ("High", "Critical")
+    banner_class = "verdict-danger" if danger else "verdict-safe"
+    icon = "🚨" if danger else "✅"
+    verdict_text = "LIKELY PHISHING — DO NOT CLICK ANY LINKS" if danger else "LOOKS SAFE"
+    with st.container():
+        st.markdown(f'<div class="{banner_class}">', unsafe_allow_html=True)
+        vc1, vc2 = st.columns([2, 1])
+        with vc1:
+            st.markdown(f'<div class="verdict-title">{icon} {verdict_text}</div>', unsafe_allow_html=True)
+            st.markdown(f"**Risk score: {r['probability']*100:.0f}% ({r['risk_tier']})** — from `{r['sender']}`")
+            for reason in r["reasons"]:
+                st.markdown(f'<div class="reason-item">• {reason}</div>', unsafe_allow_html=True)
+
+            fb1, fb2, fb3 = st.columns([1, 1, 2])
+            if fb1.button("👍 Verdict correct", use_container_width=True):
+                result_store.save_feedback(r["sender"], r["risk_tier"], "confirmed")
+                st.toast("Thanks — feedback logged.")
+            if fb2.button("👎 Report inaccurate", use_container_width=True):
+                result_store.save_feedback(r["sender"], r["risk_tier"], "disputed")
+                st.toast("Thanks — flagged for review.")
+        with vc2:
+            gauge = go.Figure(go.Indicator(
+                mode="gauge+number", value=r["probability"] * 100,
+                gauge={"axis": {"range": [0, 100]}, "bar": {"color": "#3b6df0"},
+                       "steps": [{"range": [0, 30], "color": "#1f5c3a"},
+                                 {"range": [30, 60], "color": "#5c4a1f"},
+                                 {"range": [60, 85], "color": "#5c3a1f"},
+                                 {"range": [85, 100], "color": "#7a2323"}]}
+            ))
+            gauge.update_layout(height=180, margin=dict(t=10, b=10, l=10, r=10),
+                                 paper_bgcolor="rgba(0,0,0,0)", font_color="#e6e8ee")
+            st.plotly_chart(gauge, use_container_width=True)
+
+            report_text = (
+                f"PhishGuard Analysis Report\n"
+                f"Time: {r['timestamp']}\nSender: {r['sender']}\nSubject: {r['subject']}\n"
+                f"Risk Score: {r['probability']*100:.0f}% ({r['risk_tier']})\n\n"
+                f"Reasons:\n" + "\n".join(f"- {x}" for x in r["reasons"])
+            )
+            st.download_button("⬇️ Download Report", report_text, file_name="phishguard_report.txt", use_container_width=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+    st.write("")
+
+
+def _render_input_card() -> None:
+    with st.container(border=True):
+        st.markdown('<div class="card-title">📧 Email Input</div>', unsafe_allow_html=True)
+
+        sc1, sc2, sc3 = st.columns(3)
+        if sc1.button("🎣 Load phishing sample", use_container_width=True):
+            s, subj, body = random.choice(PHISHING_SAMPLES)
+            st.session_state.email_sender, st.session_state.email_subject, st.session_state.email_body = s, subj, body
+            st.session_state.email_reply_to, st.session_state.email_auth_results, st.session_state.email_attachments = "", "", []
+        if sc2.button("✅ Load safe sample", use_container_width=True):
+            s, subj, body = random.choice(SAFE_SAMPLES)
+            st.session_state.email_sender, st.session_state.email_subject, st.session_state.email_body = s, subj, body
+            st.session_state.email_reply_to, st.session_state.email_auth_results, st.session_state.email_attachments = "", "", []
+        if sc3.button("🧹 Clear", use_container_width=True):
+            st.session_state.email_sender = ""
+            st.session_state.email_subject = ""
+            st.session_state.email_body = ""
+            st.session_state.email_reply_to = ""
+            st.session_state.email_auth_results = ""
+            st.session_state.email_attachments = []
+            st.session_state.last_result = None
+            st.rerun()
+
+        uploaded = st.file_uploader("Drag & drop a .eml or .txt file", type=["eml", "txt"], key="single_upload")
+        if uploaded is not None:
+            parsed = parse_eml(uploaded)
+            st.session_state.email_sender = parsed["sender"]
+            st.session_state.email_subject = parsed["subject"]
+            st.session_state.email_body = parsed["body"]
+            st.session_state.email_reply_to = parsed["reply_to"]
+            st.session_state.email_auth_results = parsed["auth_results"]
+            st.session_state.email_attachments = parsed["attachments"]
+
+        st.session_state.email_sender = st.text_input(
+            "Sender email address", value=st.session_state.email_sender,
+            placeholder="sender@example.com"
+        )
+        st.session_state.email_subject = st.text_input(
+            "Subject", value=st.session_state.email_subject, placeholder="Email subject"
+        )
+        st.session_state.email_body = st.text_area(
+            "Email body", value=st.session_state.email_body, height=160,
+            placeholder="Paste the raw email content here..."
+        )
+
+        with st.expander("⚙️ Advanced header fields (auto-filled from .eml uploads, editable)"):
+            st.session_state.email_reply_to = st.text_input(
+                "Reply-To address", value=st.session_state.email_reply_to,
+                placeholder="leave blank if none"
+            )
+            st.session_state.email_auth_results = st.text_input(
+                "Authentication-Results header", value=st.session_state.email_auth_results,
+                placeholder="e.g. spf=fail dkim=fail dmarc=fail"
+            )
+            attach_text = st.text_input(
+                "Attachment filenames (comma-separated)",
+                value=", ".join(st.session_state.email_attachments),
+                placeholder="invoice.exe, statement.pdf"
+            )
+            st.session_state.email_attachments = [a.strip() for a in attach_text.split(",") if a.strip()]
+
+        analyze_clicked = st.button("🛡️ Analyze with AI", use_container_width=True)
+
+        if analyze_clicked and st.session_state.email_body.strip():
+            with st.status("Analyzing email...", expanded=True) as status:
+                st.write("**Step 1/4** — parsing sender, subject, and headers")
+                st.write("**Step 2/4** — scanning body text and URLs for phishing signals")
+                st.write("**Step 3/4** — checking Reply-To, SPF/DKIM/DMARC, and attachments")
+                result = risk_engine.analyze_email(
+                    st.session_state.email_body, st.session_state.email_sender, st.session_state.email_subject,
+                    reply_to=st.session_state.email_reply_to, auth_results=st.session_state.email_auth_results,
+                    attachments=st.session_state.email_attachments,
+                )
+                st.write(f"**Step 4/4** — saving result to Result Store · risk: **{result['risk_tier']}** "
+                         f"({result['probability']*100:.0f}%)")
+                result_store.save_scan_to_store(result)
+                status.update(label="Analysis complete", state="complete", expanded=True)
+            st.session_state.last_result = result
+            st.session_state.scans.insert(0, result)
+            st.session_state.keyword_counter.update(result["keywords"])
+            st.rerun()
+        elif analyze_clicked:
+            st.warning("Paste or upload an email first.")
+
+
+def _render_batch_card() -> None:
+    with st.container(border=True):
+        st.markdown('<div class="card-title">📁 Batch Scan — multiple .eml files</div>', unsafe_allow_html=True)
+        st.caption("Drag & drop a folder's worth of exported emails to triage a whole mailbox at once.")
+        batch_files = st.file_uploader(
+            "Drop multiple .eml files here", type=["eml", "txt"],
+            accept_multiple_files=True, key="batch_upload"
+        )
+        if batch_files:
+            run_batch = st.button(f"🚀 Analyze {len(batch_files)} file(s)", use_container_width=True)
+            if run_batch:
+                batch_results = []
+                with st.status(f"Scanning {len(batch_files)} file(s)...", expanded=True) as status:
+                    for i, f in enumerate(batch_files, start=1):
+                        parsed = parse_eml(f)
+                        st.write(f"**Step {i}/{len(batch_files)}** — parsing `{parsed['filename']}`")
+                        res = risk_engine.analyze_email(
+                            parsed["body"], parsed["sender"], parsed["subject"],
+                            reply_to=parsed["reply_to"], auth_results=parsed["auth_results"],
+                            attachments=parsed["attachments"],
+                        )
+                        res["source_file"] = parsed["filename"]
+                        batch_results.append(res)
+                        icon = "🚨" if res["risk_tier"] in ("High", "Critical") else "✅"
+                        st.markdown(
+                            f'<div class="step-row">{icon} <b>{parsed["filename"]}</b> — '
+                            f'{res["risk_tier"]} ({res["probability"]*100:.0f}%)</div>',
+                            unsafe_allow_html=True
+                        )
+                    status.update(label=f"Scan complete — {len(batch_files)} file(s) processed",
+                                   state="complete", expanded=True)
+                st.session_state.batch_results = batch_results
+
+        if st.session_state.batch_results:
+            critical_n = sum(1 for b in st.session_state.batch_results if b["risk_tier"] in ("High", "Critical"))
+            st.markdown(f"**Batch results — {len(st.session_state.batch_results)} scanned, "
+                        f"{critical_n} flagged High/Critical**")
+            for b in st.session_state.batch_results:
+                dot = "dot-red" if b["risk_tier"] in ("High", "Critical") else "dot-green"
+                st.markdown(
+                    f'<div class="batch-row"><span>{b.get("source_file", b["sender"])} · {b["sender"]}</span>'
+                    f'<span class="{dot}">{b["probability"]*100:.0f}% · {b["risk_tier"]}</span></div>',
+                    unsafe_allow_html=True
+                )
+            bsave1, bsave2 = st.columns(2)
+            if bsave1.button("💾 Save all batch results to Result Store", use_container_width=True):
+                for res in st.session_state.batch_results:
+                    result_store.save_scan_to_store(res)
+                    st.session_state.scans.insert(0, res)
+                    st.session_state.keyword_counter.update(res["keywords"])
+                st.session_state.batch_results = []
+                st.success("Batch saved to the Result Store.")
+                st.rerun()
+            if bsave2.button("🧹 Discard batch results", use_container_width=True):
+                st.session_state.batch_results = []
+                st.rerun()
+
+
+def _render_side_panels() -> None:
+    with st.container(border=True):
+        st.markdown('<div class="card-title">📋 Email Header & Domain Analysis</div>', unsafe_allow_html=True)
+        r = st.session_state.last_result
+        if r:
+            st.write(f"**Sender:** {r['sender']}")
+            st.write(f"**Sender domain:** {r['sender_domain'] or 'n/a'}")
+            st.write(f"**Subject:** {r['subject']}")
+            st.write(f"**Scanned at:** {r['timestamp']}")
+
+            if r["typosquat_flag"]:
+                st.markdown(f'<span class="badge-high">⚠️ Domain impersonates "{r["matched_brand"]}"</span>', unsafe_allow_html=True)
+            else:
+                st.markdown('<span class="badge-low">No brand impersonation detected</span>', unsafe_allow_html=True)
+
+            if r.get("homograph_flag"):
+                st.markdown('<span class="badge-high">⚠️ Punycode / non-ASCII domain (homograph risk)</span>', unsafe_allow_html=True)
+
+            if r.get("reply_to"):
+                if r.get("reply_to_mismatch"):
+                    st.markdown(f'<span class="badge-high">⚠️ Reply-To "{r["reply_to"]}" ≠ sender domain</span>', unsafe_allow_html=True)
+                else:
+                    st.markdown('<span class="badge-low">Reply-To matches sender domain</span>', unsafe_allow_html=True)
+
+            if r.get("auth_fail_count"):
+                st.markdown(f'<span class="badge-high">⚠️ Auth failed: {", ".join(r["failed_checks"])}</span>', unsafe_allow_html=True)
+            elif r.get("failed_checks") is not None:
+                st.markdown('<span class="badge-low">No auth failures detected</span>', unsafe_allow_html=True)
+
+            if r.get("risky_attachments"):
+                st.markdown(f'<span class="badge-high">⚠️ Risky attachment(s): {", ".join(r["risky_attachments"])}</span>', unsafe_allow_html=True)
+            elif r.get("attachments"):
+                st.markdown(f'<span class="badge-low">Attachments present, none flagged: {", ".join(r["attachments"])}</span>', unsafe_allow_html=True)
+        else:
+            st.caption("Analyze an email to see parsed header fields")
+
+    with st.container(border=True):
+        st.markdown('<div class="card-title">🔗 URL Risk Scanner</div>', unsafe_allow_html=True)
+        r = st.session_state.last_result
+        if r and r["all_urls"]:
+            for u in r["all_urls"]:
+                flagged = u in r["suspicious_urls"]
+                cls = "badge-high" if flagged else "badge-low"
+                label = "SUSPICIOUS" if flagged else "clean"
+                st.markdown(f'<div class="scan-row"><span>{u}</span><span class="{cls}">{label}</span></div>', unsafe_allow_html=True)
+        else:
+            st.caption("No URLs detected yet")
+
+    with st.container(border=True):
+        st.markdown('<div class="card-title">🕐 Recent Scans</div>', unsafe_allow_html=True)
+        if st.session_state.scans:
+            st.caption(f"{len(st.session_state.scans)} scan(s) in the Result Store")
+            for s in st.session_state.scans[:6]:
+                dot = "dot-red" if s["risk_tier"] in ("High", "Critical") else "dot-green"
+                st.markdown(
+                    f'<div class="scan-row"><span>{result_store.priority_for_tier(s["risk_tier"])} · {s["sender"]}</span>'
+                    f'<span class="{dot}">{s["probability"]*100:.0f}% · {s["timestamp"]}</span></div>',
+                    unsafe_allow_html=True
+                )
+        else:
+            st.caption("No scans yet")
+
+
+def render_email_input_tab() -> None:
+    """Entry point called from app.py inside `with tab1:`."""
+    _render_verdict_banner()
+
+    input_col, side_col = st.columns([1, 1.15], gap="medium")
+    with input_col:
+        _render_input_card()
+        _render_batch_card()
+    with side_col:
+        _render_side_panels()
