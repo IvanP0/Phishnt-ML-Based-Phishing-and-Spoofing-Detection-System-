@@ -23,15 +23,13 @@ scripts/run_dashboard.sh — Streamlit launch script
 
 Harkirat Kaur – Planning, QA, and Stakeholder Communication Lead
 
-tests/ — defines test criteria and reviews test coverage across test_preprocessing.py, test_feature_engineering.py, test_classification.py, test_risk_scoring.py (doesn't necessarily write the tests, but sets acceptance criteria and runs peer review on them)
-No direct code ownership — her role is process/quality oversight across the whole repo, not a specific folder
+tests/ — defines test criteria and reviews test coverage across test_preprocessing.py, test_feature_engineering.py, test_classification.py, test_risk_scoring.py (doesn't necessarily write the tests, but sets acceptance criteria and runs peer review on them) — her role is process/quality oversight across the whole repo, not a specific folder
 
 Guilherme Silva – Project Manager and Delivery Lead
 
-No code ownership — manages the project outside the repo (Gantt chart, RACI, milestones)
+ manages the project outside the repo (Gantt chart, RACI, milestones)
 May touch README.md to keep setup/status instructions current, or a CHANGELOG.md if you want one
 
 Arjunn Ramachandran – Budget and Documentation Lead
 
-docs/design_section_bn304.md and other documentation files — compiling/formatting content that others (mainly you) produce
-No source code ownership
+docs/design_section_bn304.md and other documentation files — compiling/formatting content that others (mainly you) 
