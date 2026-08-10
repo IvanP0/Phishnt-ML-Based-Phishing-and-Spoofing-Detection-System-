@@ -7,3 +7,4 @@ data/processed/
 data/models/
 *.pkl
 .DS_Store
+*.db
