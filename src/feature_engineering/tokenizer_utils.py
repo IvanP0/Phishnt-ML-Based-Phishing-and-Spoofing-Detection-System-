@@ -9,8 +9,9 @@ def identity_tokenizer(tokens):
     return tokens
 
 def extract_domain(url: str) -> str:
-
-    parsed = urlparse(url)
-    domain = parsed.netloc
-
-    return domain
+    try:
+        parsed = urlparse(url)
+        domain = parsed.netloc
+        return domain
+    except ValueError:
+        return ""

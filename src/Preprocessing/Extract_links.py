@@ -29,7 +29,7 @@ def extract_links(raw_body: str) -> list[str]:
             links.append(extracted_link)
 
     # --- Step 2: Bare URL regex extraction ---
-    link_raw = re.findall(r'https?://[^\S"<>]+' , raw_body)
+    link_raw = re.findall(r'https?://[^\s"<>]+', raw_body)
     link_raw = [link.rstrip('.,;') for link in link_raw]
     links += link_raw 
 
