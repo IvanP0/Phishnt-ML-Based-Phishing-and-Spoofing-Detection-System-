@@ -6,6 +6,8 @@ from src.feature_engineering.tokenizer_utils import extract_domain
 from src.feature_engineering.pipeline import extract_features
 from src.threat_intelligence.reputation_cache import get_reputation
 from src.threat_intelligence.virustotal_client import check_domain_reputation
+from src.classification.predict import classify_with_confidence
+from src.risk_scoring.tier_mapper import risk_tier
 
 # load fitted vectorizers once, at startup (not per-email)
 tfidf_vectorizer = joblib.load("data/models/tfidf_vectorizer.pkl")
@@ -40,19 +42,21 @@ def run_pipeline(raw_bytes: bytes):
         [processed], [reputation_score], tfidf_vectorizer, ngram_vectorizer
     )
 
-    # Module 5 - ML Classification (not built yet)
-    # probability = classify(composite_vector)
+
+    # Module 5 - ML Classification
+    result = classify_with_confidence(composite_vector)
+    probability = float(result["probability"])
 
     # Module 6 - Risk Scoring (not built yet)
-    # tier = risk_tier(probability)
+    tier = risk_tier(probability)
 
     return {
         "sender": email["sender"],
         "subject": email["subject"],
         "reputation_score": reputation_score,
         "composite_vector_shape": composite_vector.shape,
-        # "probability": probability,
-        # "risk_tier": tier,
+        "probability": probability,
+        "risk_tier": tier,
     }
 
 
