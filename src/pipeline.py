@@ -8,7 +8,9 @@ from src.threat_intelligence.reputation_cache import get_reputation
 from src.threat_intelligence.virustotal_client import check_domain_reputation
 from src.classification.predict import classify_with_confidence
 from src.risk_scoring.tier_mapper import risk_tier
+from src.result_store.db import init_db, save_email, save_features, save_result, log_action, email_exists, get_result_by_email_id
 
+init_db()
 # load fitted vectorizers once, at startup (not per-email)
 tfidf_vectorizer = joblib.load("data/models/tfidf_vectorizer.pkl")
 ngram_vectorizer = joblib.load("data/models/ngram_vectorizer.pkl")
@@ -26,6 +28,15 @@ def run_pipeline(raw_bytes: bytes):
     if not is_valid_email(email):
         return {"error": "Invalid or empty email"}
 
+    existing_id = email_exists(email["sender"], email["subject"], email["body"])
+    if existing_id:
+        previous_result = get_result_by_email_id(existing_id)
+        previous_result["email_id"] = existing_id
+        previous_result["duplicate"] = True
+        return previous_result
+
+    email_id = save_email(email["sender"], email["subject"], email["body"], email["timestamp"])
+
     # Module 2 - Preprocessing
     processed = preprocessing(email)
 
@@ -41,6 +52,7 @@ def run_pipeline(raw_bytes: bytes):
     composite_vector = extract_features(
         [processed], [reputation_score], tfidf_vectorizer, ngram_vectorizer
     )
+    save_features(email_id, composite_vector, reputation_score)
 
 
     # Module 5 - ML Classification
@@ -50,7 +62,13 @@ def run_pipeline(raw_bytes: bytes):
     # Module 6 - Risk Scoring (not built yet)
     tier = risk_tier(probability)
 
+    save_result(email_id, probability, tier)
+
+    log_action(email_id, "pipeline_run", email["timestamp"])
+
+
     return {
+        "email_id": email_id,
         "sender": email["sender"],
         "subject": email["subject"],
         "reputation_score": reputation_score,

@@ -105,3 +105,45 @@ def clear_scan_history() -> None:
     cur.executescript("DELETE FROM results; DELETE FROM features; DELETE FROM emails;")
     conn.commit()
     conn.close()
+
+
+def email_exists(sender: str, subject: str, body: str) -> int | None:
+    """
+    Checks if an email with identical sender/subject/body already
+    exists. Returns its email_id if found, None otherwise.
+    """
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT id FROM emails WHERE sender = ? AND subject = ? AND body = ?",
+        (sender, subject, body)
+    )
+    row = cur.fetchone()
+    conn.close()
+    return row[0] if row else None
+
+def get_result_by_email_id(email_id: int) -> dict | None:
+    """
+    Fetches the sender, subject, probability, and risk tier for
+    a previously analyzed email.
+    """
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT emails.sender, emails.subject, results.probability, results.risk_tier
+        FROM emails
+        JOIN results ON emails.id = results.email_id
+        WHERE emails.id = ?
+    """, (email_id,))
+    row = cur.fetchone()
+    conn.close()
+
+    if not row:
+        return None
+
+    return {
+        "sender": row[0],
+        "subject": row[1],
+        "probability": row[2],
+        "risk_tier": row[3]
+    }
