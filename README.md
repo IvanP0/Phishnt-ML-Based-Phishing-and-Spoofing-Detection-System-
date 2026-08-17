@@ -1,35 +1,55 @@
-# BN304---CYBER-GUARD-SOLUTIONS-
-Ivan Pogozhev – System Architecture Lead
-Owns nearly the entire src/ backend:
+To ensure an equal and balanced workload, team members are not
+restricted to their primary module. Each member contributes across
+multiple areas of the project.
 
-src/ingestion/ — validators only (parsing UI-facing parts may overlap with Gyanendra depending on final contract)
-src/preprocessing/ — full ownership
-src/feature_engineering/ — full ownership
-src/threat_intelligence/ — full ownership
-src/classification/ — full ownership
-src/risk_scoring/ — full ownership
-src/result_store/ — full ownership (schema/writes; Gyanendra reads from it)
-src/pipeline.py — orchestration, full ownership
-docs/architecture/ — diagrams and design docs
-scripts/setup_ec2.sh — AWS provisioning
-requirements.txt, .env.example — dependency and config management
+Ivan Pogozhev --- Backend & Data Pipeline
 
-Gyanendra Bhatt – Dashboard and Interface Development Lead
+Leads preprocessing and feature engineering.
+Develops and maintains the main processing pipeline.
+Contributes to backend integration with other modules.
+Develops unit tests for preprocessing and feature engineering.
+Contributes to performance testing and technical reviews.
+Maintains architecture diagrams and technical documentation.
 
-src/ingestion/email_parser.py and the actual email-submission UI — front-end side of Module 1 (raw parsing logic may still be yours; his part is the interface that hands off to your parser)
-src/dashboard/ — full ownership (app.py, views/, components/)
-tests/test_integration.py — his end-to-end tests, run against your modules
-scripts/run_dashboard.sh — Streamlit launch script
+Gyanendra Bhatt --- Ingestion & Dashboard
 
-Harkirat Kaur – Planning, QA, and Stakeholder Communication Lead
+Leads the email parser, submission interface, and dashboard.
+Develops the user-facing components of the system.
+Integrates the interface with backend processing modules.
+Develops integration tests.
+Contributes to classification and system integration.
+Maintains UI, user-flow, and demonstration documentation.
 
-tests/ — defines test criteria and reviews test coverage across test_preprocessing.py, test_feature_engineering.py, test_classification.py, test_risk_scoring.py (doesn't necessarily write the tests, but sets acceptance criteria and runs peer review on them) — her role is process/quality oversight across the whole repo, not a specific folder
+Harkirat Kaur --- Threat Detection & Classification
 
-Guilherme Silva – Project Manager and Delivery Lead
+Leads threat intelligence and classification functionality.
+Develops and evaluates threat-detection logic.
+Contributes to feature engineering and risk-scoring integration.
+Develops classification and threat-intelligence tests.
+Performs QA reviews and security testing.
+Documents detection methodology, acceptance criteria, and QA
+results.
 
- manages the project outside the repo (Gantt chart, RACI, milestones)
-May touch README.md to keep setup/status instructions current, or a CHANGELOG.md if you want one
+Guilherme Silva --- Risk & Deployment
 
-Arjunn Ramachandran – Budget and Documentation Lead
+Leads risk scoring and result storage.
+Contributes to AWS/EC2 deployment and system configuration.
+Supports pipeline and dashboard integration.
+Develops risk, result-store, and deployment tests.
+Maintains project management materials, milestones, and deployment
+documentation.
 
-docs/design_section_bn304.md and other documentation files — compiling/formatting content that others (mainly you) 
+Arjunn Ramachandran --- Security, Integration & Documentation
+
+Leads security validation and system integration.
+Contributes to API/interface integration and configuration
+management.
+Performs deployment and performance validation.
+Supports ingestion, classification, and risk-scoring components.
+
+Develops end-to-end and security tests.
+
+Performs system-level validation and evaluation.
+
+Maintains final project documentation, budget/cost analysis, and
+system evaluation.
