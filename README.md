@@ -1,6 +1,4 @@
-To ensure an equal and balanced workload, team members are not
-restricted to their primary module. Each member contributes across
-multiple areas of the project.
+BN304 CYBER GUARD PHISHING DETECTION\
 
 Ivan Pogozhev --- Backend & Data Pipeline
 
@@ -36,6 +34,7 @@ Leads risk scoring and result storage.
 Contributes to AWS/EC2 deployment and system configuration.
 Supports pipeline and dashboard integration.
 Develops risk, result-store, and deployment tests.
+Performs deployment and performance validation.
 Maintains project management materials, milestones, and deployment
 documentation.
 
@@ -44,12 +43,8 @@ Arjunn Ramachandran --- Security, Integration & Documentation
 Leads security validation and system integration.
 Contributes to API/interface integration and configuration
 management.
-Performs deployment and performance validation.
 Supports ingestion, classification, and risk-scoring components.
-
 Develops end-to-end and security tests.
-
 Performs system-level validation and evaluation.
-
 Maintains final project documentation, budget/cost analysis, and
 system evaluation.
