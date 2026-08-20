@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:8000";
+const API_URL = "http://54.253.159.106:8000";
 let currentUser = null;
 
 // --- LOGIN ---
