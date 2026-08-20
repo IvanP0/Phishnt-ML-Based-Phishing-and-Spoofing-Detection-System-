@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Phishing Detector</title>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="auth-section">
+        <h1>🛡️ Phishing Detector</h1>
+        <div class="card">
+            <h2>Login</h2>
+            <input id="username" placeholder="Username">
+            <input id="password" type="password" placeholder="Password">
+            <div class="auth-buttons">
+                <button id="login-btn">Login</button>
+                <button id="register-btn" class="secondary">Register</button>
+            </div>
+            <p id="auth-error"></p>
+        </div>
+    </div>
+
+    <div id="app-section" style="display:none;">
+        <div class="header-actions">
+            <button id="signout-btn">Sign Out</button>
+            <button id="imap-btn" class="secondary">📥 Connect Mailbox</button>
+        </div>
+        <h1>🛡️ Phishing Detector</h1>
+
+        <div class="card">
+            <h2>Upload Email</h2>
+            <input type="file" id="file-input" accept=".eml,.txt">
+            <div class="divider">— or paste below —</div>
+            <textarea id="text-input" placeholder="Paste email content here (From:, Subject:, body, etc.)"></textarea>
+            <button id="analyze-btn">Analyze</button>
+            <div id="result"></div>
+        </div>
+
+        <div class="card scan-layout">
+            <div class="scan-sidebar">
+                <h2 id="history-title">Scan History</h2>
+                <div id="scan-list"></div>
+            </div>
+            <div class="scan-detail" id="scan-detail">
+                <p class="empty-state">Select a scan to see details</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

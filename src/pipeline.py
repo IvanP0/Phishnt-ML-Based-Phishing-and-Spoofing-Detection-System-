@@ -8,7 +8,8 @@ from src.threat_intelligence.reputation_cache import get_reputation
 from src.threat_intelligence.virustotal_client import check_domain_reputation
 from src.classification.predict import classify_with_confidence
 from src.risk_scoring.tier_mapper import risk_tier
-from src.result_store.db import init_db, save_email, save_features, save_result, log_action, email_exists, get_result_by_email_id
+from src.result_store.db import init_db, save_email, save_features, save_result, log_action, email_exists, get_result_by_email_id, save_explanation
+from src.feature_engineering.pipeline import explain_email
 
 init_db()
 # load fitted vectorizers once, at startup (not per-email)
@@ -16,7 +17,7 @@ tfidf_vectorizer = joblib.load("data/models/tfidf_vectorizer.pkl")
 ngram_vectorizer = joblib.load("data/models/ngram_vectorizer.pkl")
 
 
-def run_pipeline(raw_bytes: bytes):
+def run_pipeline(user_id:int, raw_bytes: bytes):
     """
     Runs a single raw email through the full detection pipeline:
     Module 1 (Ingestion) -> Module 2 (Preprocessing) ->
@@ -28,14 +29,14 @@ def run_pipeline(raw_bytes: bytes):
     if not is_valid_email(email):
         return {"error": "Invalid or empty email"}
 
-    existing_id = email_exists(email["sender"], email["subject"], email["body"])
+    existing_id = email_exists(user_id, email["sender"], email["subject"], email["body"])
     if existing_id:
         previous_result = get_result_by_email_id(existing_id)
         previous_result["email_id"] = existing_id
         previous_result["duplicate"] = True
         return previous_result
 
-    email_id = save_email(email["sender"], email["subject"], email["body"], email["timestamp"])
+    email_id = save_email(user_id, email["sender"], email["subject"], email["body"], email["timestamp"])
 
     # Module 2 - Preprocessing
     processed = preprocessing(email)
@@ -52,6 +53,7 @@ def run_pipeline(raw_bytes: bytes):
     composite_vector = extract_features(
         [processed], [reputation_score], tfidf_vectorizer, ngram_vectorizer
     )
+    explanation = explain_email(processed, tfidf_vectorizer)
     save_features(email_id, composite_vector, reputation_score)
 
 
@@ -63,7 +65,7 @@ def run_pipeline(raw_bytes: bytes):
     tier = risk_tier(probability)
 
     save_result(email_id, probability, tier)
-
+    save_explanation(email_id, explanation["matched_keywords"], explanation["top_terms"])
     log_action(email_id, "pipeline_run", email["timestamp"])
 
 
@@ -79,14 +81,6 @@ def run_pipeline(raw_bytes: bytes):
 
 
 if __name__ == "__main__":
-    sample_bytes = b"""From: security@paypa1-verify.com
-To: victim@example.com
-Subject: Urgent: Verify your account now
-Date: Mon, 1 Jan 2026 10:00:00 +0000
-
-Dear user, we detected unusual activity on your account.
-Click http://paypa1-verify-secure.com/login to verify your identity
-immediately or your account will be suspended.
-"""
-    result = run_pipeline(sample_bytes)
+    sample_bytes = b"""..."""
+    result = run_pipeline(user_id=1, raw_bytes=sample_bytes)
     print(result)

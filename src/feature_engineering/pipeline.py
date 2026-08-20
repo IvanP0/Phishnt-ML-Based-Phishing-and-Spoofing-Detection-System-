@@ -9,7 +9,7 @@ from src.feature_engineering.scoring.link_entropy import calculate_link_entropy
 from src.feature_engineering.LaterUse.data_prep import load_dataset, dataframe_to_email_list
 from src.Preprocessing.pipeline import preprocessing
 from src.feature_engineering.tokenizer_utils import extract_domain
-
+from src.feature_engineering.lexicon_scoring import PHISHING_KEYWORDS
 def extract_features(preprocessed_emails: list[dict], reputation_scores: list[float],
                       tfidf_vectorizer, ngram_vectorizer):
     """
@@ -38,3 +38,25 @@ def extract_features(preprocessed_emails: list[dict], reputation_scores: list[fl
     composite_matrix = hstack([tfidf_matrix, ngram_matrix, scalar_matrix])
 
     return composite_matrix
+
+def explain_email(processed_email: dict, tfidf_vectorizer) -> dict:
+    """
+    Returns human-readable signals behind this email's classification:
+    - matched_keywords: phishing lexicon words found in this email
+    - top_terms: highest TF-IDF scoring words present in this email
+    """
+    tokens = processed_email["tokens"]
+
+    matched_keywords = list(set(tokens) & PHISHING_KEYWORDS)
+
+    tfidf_vector = tfidf_vectorizer.transform([tokens])
+    feature_names = tfidf_vectorizer.get_feature_names_out()
+
+    row = tfidf_vector.toarray()[0]
+    top_indices = row.argsort()[::-1][:8]
+    top_terms = [feature_names[i] for i in top_indices if row[i] > 0]
+
+    return {
+        "matched_keywords": matched_keywords,
+        "top_terms": top_terms
+    }

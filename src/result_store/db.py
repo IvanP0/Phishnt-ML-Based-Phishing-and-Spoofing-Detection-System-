@@ -2,6 +2,7 @@
 import sqlite3
 import json
 import os
+from src.dashboard.auth import hash_password, verify_password
 
 DB_PATH = "data/processed/phishing_platform.db"
 
@@ -16,7 +17,9 @@ def init_db():
     cur.executescript("""
         CREATE TABLE IF NOT EXISTS emails (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            sender TEXT, subject TEXT, body TEXT, received_at TEXT
+            user_id INTEGER,
+            sender TEXT, subject TEXT, body TEXT, received_at TEXT,
+            FOREIGN KEY(user_id) REFERENCES users(id)
         );
         CREATE TABLE IF NOT EXISTS features (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -35,17 +38,32 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             email_id INTEGER, action TEXT, timestamp TEXT
         );
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            role TEXT DEFAULT 'user',
+            created_at TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS explanations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email_id INTEGER,
+            matched_keywords TEXT,
+            top_terms TEXT,
+            FOREIGN KEY(email_id) REFERENCES emails(id)
+);
     """)
     conn.commit()
     conn.close()
 
 
-def save_email(sender, subject, body, received_at) -> int:
+def save_email(user_id, sender, subject, body, received_at) -> int:
     conn = get_connection()
     cur = conn.cursor()
     cur.execute(
-        "INSERT INTO emails (sender, subject, body, received_at) VALUES (?, ?, ?, ?)",
-        (sender, subject, body, received_at)
+        "INSERT INTO emails (user_id, sender, subject, body, received_at) VALUES (?, ?, ?, ?, ?)",
+        (user_id, sender, subject, body, received_at)
     )
     email_id = cur.lastrowid
     conn.commit()
@@ -84,15 +102,26 @@ def log_action(email_id, action, timestamp) -> None:
     conn.close()
 
 
-def get_all_scans() -> list[dict]:
+def get_all_scans(user_id: int, role: str = "user") -> list[dict]:
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("""
-        SELECT emails.id, emails.sender, emails.subject, emails.received_at,
-               results.probability, results.risk_tier
-        FROM emails JOIN results ON emails.id = results.email_id
-        ORDER BY emails.id DESC
-    """)
+
+    if role == "admin":
+        cur.execute("""
+            SELECT emails.id, emails.sender, emails.subject, emails.received_at,
+                   results.probability, results.risk_tier
+            FROM emails JOIN results ON emails.id = results.email_id
+            ORDER BY emails.id DESC
+        """)
+    else:
+        cur.execute("""
+            SELECT emails.id, emails.sender, emails.subject, emails.received_at,
+                   results.probability, results.risk_tier
+            FROM emails JOIN results ON emails.id = results.email_id
+            WHERE emails.user_id = ?
+            ORDER BY emails.id DESC
+        """, (user_id,))
+
     rows = cur.fetchall()
     conn.close()
     return [{"id": r[0], "sender": r[1], "subject": r[2], "received_at": r[3],
@@ -107,16 +136,16 @@ def clear_scan_history() -> None:
     conn.close()
 
 
-def email_exists(sender: str, subject: str, body: str) -> int | None:
+def email_exists(user_id: int, sender: str, subject: str, body: str) -> int | None:
     """
-    Checks if an email with identical sender/subject/body already
-    exists. Returns its email_id if found, None otherwise.
+    Checks if THIS USER has already analyzed an identical email
+    (same sender/subject/body). Returns its email_id if found, None otherwise.
     """
     conn = get_connection()
     cur = conn.cursor()
     cur.execute(
-        "SELECT id FROM emails WHERE sender = ? AND subject = ? AND body = ?",
-        (sender, subject, body)
+        "SELECT id FROM emails WHERE user_id = ? AND sender = ? AND subject = ? AND body = ?",
+        (user_id, sender, subject, body)
     )
     row = cur.fetchone()
     conn.close()
@@ -147,3 +176,84 @@ def get_result_by_email_id(email_id: int) -> dict | None:
         "probability": row[2],
         "risk_tier": row[3]
     }
+
+def create_user(username: str, password: str) -> int:
+
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT users.username
+        FROM users 
+        WHERE users.username = ?
+    """, (username,))
+
+    row = cur.fetchone()
+
+    if row is not None:
+        conn.close()
+        return None
+
+    hashed = hash_password(password)
+    cur.execute("INSERT INTO users (username, password_hash) VALUES (?, ?)",
+                    (username, hashed))
+    
+    user_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+
+    return user_id
+
+
+def authenticate_user(username: str, password: str) -> dict | None:
+
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute("""
+        SELECT users.id, users.password_hash, users.role
+        FROM users
+        WHERE users.username = ?
+    """,(username,))
+
+    row = cur.fetchone()
+    conn.close()
+
+    if row is None:
+        return None
+
+    user_id, stored_hash, role = row
+
+    if verify_password(password, stored_hash):
+        return {"id": user_id, "role": role}
+    else:
+        return None
+
+    
+def save_explanation(email_id: int, matched_keywords: list, top_terms: list) -> None:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO explanations (email_id, matched_keywords, top_terms) VALUES (?, ?, ?)",
+        (email_id, json.dumps(matched_keywords), json.dumps(top_terms))
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_explanation(email_id: int) -> dict | None:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT matched_keywords, top_terms FROM explanations WHERE email_id = ?", (email_id,))
+    row = cur.fetchone()
+    conn.close()
+
+    if not row:
+        return None
+
+    return {
+        "matched_keywords": json.loads(row[0]),
+        "top_terms": json.loads(row[1])
+    }
+
+if __name__ == "__main__":
+    init_db()

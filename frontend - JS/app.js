@@ -1,0 +1,142 @@
+const API_URL = "http://localhost:8000";
+let currentUser = null;
+
+// --- LOGIN ---
+document.getElementById("login-btn").addEventListener("click", async () => {
+    const username = document.getElementById("username").value;
+    const password = document.getElementById("password").value;
+
+    const response = await fetch(`${API_URL}/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username, password: password })
+    });
+
+    if (!response.ok) {
+        document.getElementById("auth-error").innerText = "Login failed. Check your credentials.";
+        return;
+    }
+
+    currentUser = await response.json();
+    document.getElementById("auth-section").style.display = "none";
+    document.getElementById("app-section").style.display = "block";
+    loadHistory();
+});
+
+// --- REGISTER ---
+document.getElementById("register-btn").addEventListener("click", async () => {
+    const username = document.getElementById("username").value;
+    const password = document.getElementById("password").value;
+
+    const response = await fetch(`${API_URL}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username, password: password })
+    });
+
+    if (!response.ok) {
+        document.getElementById("auth-error").innerText = "Username already taken.";
+        return;
+    }
+
+    document.getElementById("auth-error").innerText = "Registered! Now click Login.";
+});
+
+// --- ANALYZE EMAIL ---
+document.getElementById("analyze-btn").addEventListener("click", async () => {
+    const fileInput = document.getElementById("file-input");
+    const textInput = document.getElementById("text-input").value;
+    const file = fileInput.files[0];
+
+    let formData = new FormData();
+
+    if (textInput.trim() !== "") {
+        // pasted text takes priority if present
+        const textBlob = new Blob([textInput], { type: "text/plain" });
+        formData.append("file", textBlob, "pasted_email.txt");
+    } else if (file) {
+        formData.append("file", file);
+    } else {
+        alert("Please upload a file or paste email text.");
+        return;
+    }
+
+    const response = await fetch(`${API_URL}/analyze?user_id=${currentUser.id}`, {
+        method: "POST",
+        body: formData
+    });
+
+    const result = await response.json();
+    document.getElementById("result").innerText = JSON.stringify(result, null, 2);
+    loadHistory();
+});
+
+// --- LOAD SCAN HISTORY ---
+async function loadHistory() {
+    const response = await fetch(`${API_URL}/scans/${currentUser.id}?role=${currentUser.role}`);
+    const scans = await response.json();
+
+    document.getElementById("history-title").innerText =
+        currentUser.role === "admin" ? "All Users' Scans" : "Your Scans";
+
+    const list = document.getElementById("scan-list");
+    list.innerHTML = "";
+
+    scans.forEach(scan => {
+        const riskClass = "risk-" + scan.risk_tier.toLowerCase();
+        const percentage = (scan.probability * 100).toFixed(0);
+        const item = document.createElement("div");
+        item.className = "scan-item";
+        item.innerHTML = `
+        ${scan.subject}<br>
+        <span class="risk-badge ${riskClass}">${scan.risk_tier}</span>
+        <span class="risk-percent">${percentage}%</span>
+    `;
+        item.addEventListener("click", () => showDetail(scan));
+        list.appendChild(item);
+    });
+}
+
+async function showDetail(scan) {
+    const response = await fetch(`${API_URL}/explain/${scan.id}`);
+    const explanation = await response.json();
+
+    const detail = document.getElementById("scan-detail");
+    const keywordChips = explanation.matched_keywords.map(k => `<span class="keyword-chip">${k}</span>`).join("");
+    const termChips = explanation.top_terms.map(t => `<span class="keyword-chip">${t}</span>`).join("");
+
+    detail.innerHTML = `
+        <h2>${scan.subject}</h2>
+        <p><strong>From:</strong> ${scan.sender}</p>
+        <p><strong>Risk:</strong> ${scan.risk_tier} (${(scan.probability * 100).toFixed(0)}%)</p>
+        <h3>Flagged Keywords</h3>
+        <p>${keywordChips || "None found"}</p>
+        <h3>Top Contributing Terms</h3>
+        <p>${termChips || "None found"}</p>
+    `;
+}
+
+
+document.getElementById("signout-btn").addEventListener("click", () => {
+    currentUser = null;
+    document.getElementById("app-section").style.display = "none";
+    document.getElementById("auth-section").style.display = "block";
+    document.getElementById("username").value = "";
+    document.getElementById("password").value = "";
+    document.getElementById("text-input").value = "";  // <- added
+    document.getElementById("file-input").value = "";  // <- also clear the file selection
+    document.getElementById("history").innerHTML = "";
+    document.getElementById("result").innerText = "";
+});
+
+document.getElementById("file-input").addEventListener("change", () => {
+    document.getElementById("text-input").value = "";
+});
+
+document.getElementById("text-input").addEventListener("input", () => {
+    document.getElementById("file-input").value = "";
+
+    document.getElementById("imap-btn").addEventListener("click", () => {
+        alert("IMAP connection coming soon!");
+    });
+});

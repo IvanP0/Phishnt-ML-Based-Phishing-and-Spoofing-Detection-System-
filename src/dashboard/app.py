@@ -14,7 +14,7 @@ from src.pipeline import run_pipeline
 
 
 init_db()
-st.title("🛡️ Phishing Detection Dashboard")
+st.title("Phishing Detection Dashboard")
 
 # --- Upload and analyze ---
 uploaded = st.file_uploader("Upload a .eml or .txt file", type=["eml", "txt"])

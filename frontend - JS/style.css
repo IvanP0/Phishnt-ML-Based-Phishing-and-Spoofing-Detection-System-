@@ -1,0 +1,318 @@
+:root {
+    --bg: #0f1117;
+    --surface: #161a23;
+    --surface-hover: #1c212c;
+    --border: #262b38;
+    --text: #e6e8ee;
+    --text-muted: #8b93a7;
+    --accent: #3b6df0;
+    --accent-hover: #2d5bd6;
+    --low: #3ddc84;
+    --medium: #ffb84d;
+    --high: #ff8a4d;
+    --critical: #ff5c5c;
+    --radius: 10px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    padding: 40px 24px;
+    min-height: 100vh;
+}
+
+h1,
+h2 {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+h1 {
+    font-size: 1.5rem;
+    margin: 0 0 24px 0;
+}
+
+h2 {
+    font-size: 1.1rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin: 0 0 12px 0;
+}
+
+/* --- Layout containers --- */
+
+#auth-section,
+#app-section {
+    max-width: 720px;
+    margin: 0 auto;
+}
+
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 20px;
+}
+
+/* --- Inputs & buttons --- */
+
+input[type="text"],
+input[type="password"],
+input:not([type]),
+textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 10px 12px;
+    font-size: 0.95rem;
+    font-family: inherit;
+    margin-bottom: 12px;
+    transition: border-color 0.15s ease;
+}
+
+input:focus,
+textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+textarea {
+    resize: vertical;
+    min-height: 140px;
+    line-height: 1.5;
+}
+
+button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+button:hover {
+    background: var(--accent-hover);
+}
+
+button.secondary {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+}
+
+button.secondary:hover {
+    background: var(--surface-hover);
+    border-color: var(--accent);
+}
+
+#signout-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    padding: 6px 14px;
+    float: right;
+    margin-left: 10px;
+}
+
+#imap-btn {
+    float: right;
+}
+
+#signout-btn:hover {
+    color: var(--text);
+    border-color: var(--critical);
+}
+
+/* --- Auth section --- */
+
+#auth-section .card {
+    max-width: 380px;
+    margin: 80px auto 0;
+}
+
+#auth-error {
+    color: var(--critical);
+    font-size: 0.85rem;
+    margin-top: 8px;
+    min-height: 1.2em;
+}
+
+.auth-buttons {
+    display: flex;
+    gap: 10px;
+}
+
+.auth-buttons button {
+    flex: 1;
+}
+
+/* --- Upload section --- */
+
+.divider {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    margin: 14px 0;
+    position: relative;
+}
+
+input[type="file"] {
+    width: 100%;
+    padding: 10px;
+    background: var(--bg);
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    margin-bottom: 8px;
+}
+
+/* --- Result box --- */
+
+#result {
+    margin-top: 16px;
+    font-family: "SF Mono", Monaco, monospace;
+    font-size: 0.82rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--text-muted);
+    min-height: 20px;
+}
+
+#result:empty {
+    display: none;
+}
+
+/* --- Scan history table --- */
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+}
+
+th {
+    text-align: left;
+    color: var(--text-muted);
+    font-weight: 500;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+}
+
+td {
+    padding: 10px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+}
+
+tr:last-child td {
+    border-bottom: none;
+}
+
+tr:hover td {
+    background: var(--surface-hover);
+}
+
+/* --- Risk tier badges --- */
+
+.risk-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.risk-low {
+    background: rgba(61, 220, 132, 0.15);
+    color: var(--low);
+}
+
+.risk-medium {
+    background: rgba(255, 184, 77, 0.15);
+    color: var(--medium);
+}
+
+.risk-high {
+    background: rgba(255, 138, 77, 0.15);
+    color: var(--high);
+}
+
+.risk-critical {
+    background: rgba(255, 92, 92, 0.15);
+    color: var(--critical);
+}
+
+#history-title {
+    margin-top: 28px;
+}
+
+.scan-layout {
+    display: flex;
+    gap: 20px;
+}
+
+.scan-sidebar {
+    width: 280px;
+    border-right: 1px solid var(--border);
+    padding-right: 16px;
+}
+
+.scan-item {
+    padding: 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    margin-bottom: 4px;
+}
+
+.scan-item:hover {
+    background: var(--surface-hover);
+}
+
+.scan-detail {
+    flex: 1;
+}
+
+.empty-state {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+.keyword-chip {
+    display: inline-block;
+    background: rgba(255, 92, 92, 0.15);
+    color: var(--critical);
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    margin: 3px 4px 3px 0;
+}
+
+.risk-percent {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    margin-left: 6px;
+}
