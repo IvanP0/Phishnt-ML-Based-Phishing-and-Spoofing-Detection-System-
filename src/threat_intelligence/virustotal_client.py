@@ -27,5 +27,19 @@ def check_domain_reputation(domain: str) -> float:
     malicious_count = stats["malicious"] + stats["suspicious"]
     return malicious_count / total_vend
 
-if __name__ == "__main__":
-    print(check_domain_reputation(example_url))
+
+
+def has_suspicious_unicode(domain: str) -> bool:
+    """
+    Flags domains containing non-ASCII characters or Punycode encoding
+    (xn--), a common indicator of homograph/IDN spoofing attacks used
+    to visually impersonate legitimate brands.
+    """
+    if domain.startswith("xn--"):
+        return True
+    try:
+        domain.encode("ascii")
+        return False
+    except UnicodeEncodeError:
+        return True
+

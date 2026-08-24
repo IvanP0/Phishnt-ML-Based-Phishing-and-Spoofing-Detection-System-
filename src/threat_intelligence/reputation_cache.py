@@ -1,6 +1,6 @@
 import json
 import os
-
+from src.threat_intelligence.virustotal_client import has_suspicious_unicode
 CACHE_PATH = "data/processed/reputation_cache.json"
 BLACKLIST_THRESHOLD = 0.85  
 
@@ -30,11 +30,15 @@ def get_reputation(domain: str, fetch_function) -> float:
     are effectively treated as blacklisted on all future lookups,
     since they're served instantly from cache without re-querying.
     """
+    if has_suspicious_unicode(domain):
+        return 1.0
+    
     cache = load_cache()
 
     if domain in cache:
         return cache[domain]
 
+    
     score = fetch_function(domain)
     cache[domain] = score
     save_cache(cache)

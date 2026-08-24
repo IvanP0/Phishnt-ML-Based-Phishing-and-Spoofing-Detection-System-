@@ -6,6 +6,9 @@ from src.result_store.db import get_explanation
 from src.result_store.db import init_db, create_user, authenticate_user, get_all_scans
 from src.pipeline import run_pipeline
 
+from src.ingestion.imap_client import connect_to_mailbox, fetch_unread_emails
+from src.pipeline import run_pipeline_on_email
+
 init_db()
 app = FastAPI()
 
@@ -17,6 +20,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+class ImapRequest(BaseModel):
+    host: str
+    username: str
+    password: str
 
 class RegisterRequest(BaseModel):
     username: str
@@ -73,3 +80,29 @@ def explain(email_id: int):
     if result is None:
         raise HTTPException(404, "No explanation found")
     return result
+
+
+@app.post("/imap-fetch")
+def imap_fetch(payload: ImapRequest, user_id: int):
+    """
+    Connects to a user's mailbox, fetches unread emails, and runs
+    each one through the detection pipeline.
+    """
+    try:
+        mail = connect_to_mailbox(payload.host, payload.username, payload.password, folder = "INBOX")
+    except Exception as e:
+        raise HTTPException(400, f"Could not connect to mailbox: {str(e)}")
+    
+    emails = fetch_unread_emails(mail)
+    mail.logout()
+
+    result_list = []
+    for email in emails:
+        result = run_pipeline_on_email(user_id, email)
+        result_list.append(result)
+
+
+    return {
+        "fetched": len(emails),
+        "results": result_list
+    }

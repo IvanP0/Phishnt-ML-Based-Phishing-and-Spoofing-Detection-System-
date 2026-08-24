@@ -178,29 +178,26 @@ def get_result_by_email_id(email_id: int) -> dict | None:
     }
 
 def create_user(username: str, password: str) -> int:
+    with get_connection() as conn:
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT users.username
+            FROM users 
+            WHERE users.username = ?
+        """, (username,))
 
-    conn = get_connection()
-    cur = conn.cursor()
-    cur.execute("""
-        SELECT users.username
-        FROM users 
-        WHERE users.username = ?
-    """, (username,))
+        row = cur.fetchone()
 
-    row = cur.fetchone()
+        if row is not None:
+            return None
 
-    if row is not None:
-        conn.close()
-        return None
-
-    hashed = hash_password(password)
-    cur.execute("INSERT INTO users (username, password_hash) VALUES (?, ?)",
-                    (username, hashed))
-    
-    user_id = cur.lastrowid
-    conn.commit()
+        hashed = hash_password(password)
+        cur.execute("INSERT INTO users (username, password_hash) VALUES (?, ?)",
+                        (username, hashed))
+        
+        user_id = cur.lastrowid
+        
     conn.close()
-
     return user_id
 
 

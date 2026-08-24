@@ -25,7 +25,17 @@
             <button id="signout-btn">Sign Out</button>
             <button id="imap-btn" class="secondary">📥 Connect Mailbox</button>
         </div>
+
         <h1>🛡️ Phishing Detector</h1>
+
+        <div id="imap-form" class="card" style="display:none;">
+            <h2>Connect Mailbox</h2>
+            <input id="imap-host" placeholder="IMAP Server (e.g. imap.gmail.com)">
+            <input id="imap-user" placeholder="Email Address">
+            <input id="imap-pass" type="password" placeholder="App Password">
+            <button id="imap-fetch-btn">Fetch Unread Emails</button>
+            <p id="imap-status"></p>
+        </div>
 
         <div class="card">
             <h2>Upload Email</h2>

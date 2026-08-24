@@ -19,13 +19,15 @@ ngram_vectorizer = joblib.load("data/models/ngram_vectorizer.pkl")
 
 def run_pipeline(user_id:int, raw_bytes: bytes):
     """
-    Runs a single raw email through the full detection pipeline:
-    Module 1 (Ingestion) -> Module 2 (Preprocessing) ->
-    Module 4 (Threat Intelligence) -> Module 3 (Feature Engineering) ->
-    Module 5 (Classification) -> Module 6 (Risk Scoring)
+parse he email for manual upload to the run_pipeline func
     """
     # Module 1 - Ingestion
     email = parse_eml_file(raw_bytes)
+    return run_pipeline_on_email(user_id, email)
+
+
+
+def run_pipeline_on_email(user_id: int, email: dict):
     if not is_valid_email(email):
         return {"error": "Invalid or empty email"}
 

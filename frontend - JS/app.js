@@ -1,5 +1,11 @@
-const API_URL = "http://54.253.159.106:8000";
+const USE_LOCAL = true;  // flip to true when testing locally
+
+const API_URL = USE_LOCAL
+    ? "http://localhost:8000"
+    : "http://54.253.159.106:8000";
 let currentUser = null;
+
+
 
 // --- LOGIN ---
 document.getElementById("login-btn").addEventListener("click", async () => {
@@ -23,6 +29,8 @@ document.getElementById("login-btn").addEventListener("click", async () => {
     loadHistory();
 });
 
+
+
 // --- REGISTER ---
 document.getElementById("register-btn").addEventListener("click", async () => {
     const username = document.getElementById("username").value;
@@ -41,6 +49,8 @@ document.getElementById("register-btn").addEventListener("click", async () => {
 
     document.getElementById("auth-error").innerText = "Registered! Now click Login.";
 });
+
+
 
 // --- ANALYZE EMAIL ---
 document.getElementById("analyze-btn").addEventListener("click", async () => {
@@ -117,6 +127,7 @@ async function showDetail(scan) {
 }
 
 
+
 document.getElementById("signout-btn").addEventListener("click", () => {
     currentUser = null;
     document.getElementById("app-section").style.display = "none";
@@ -125,7 +136,7 @@ document.getElementById("signout-btn").addEventListener("click", () => {
     document.getElementById("password").value = "";
     document.getElementById("text-input").value = "";  // <- added
     document.getElementById("file-input").value = "";  // <- also clear the file selection
-    document.getElementById("history").innerHTML = "";
+    document.getElementById("scan-list").innerHTML = "";
     document.getElementById("result").innerText = "";
 });
 
@@ -135,8 +146,35 @@ document.getElementById("file-input").addEventListener("change", () => {
 
 document.getElementById("text-input").addEventListener("input", () => {
     document.getElementById("file-input").value = "";
+});
 
-    document.getElementById("imap-btn").addEventListener("click", () => {
-        alert("IMAP connection coming soon!");
+// --- IMAP ---
+document.getElementById("imap-btn").addEventListener("click", () => {
+    const form = document.getElementById("imap-form");
+    form.style.display = form.style.display === "none" ? "block" : "none";
+});
+
+document.getElementById("imap-fetch-btn").addEventListener("click", async () => {
+    const host = document.getElementById("imap-host").value;
+    const username = document.getElementById("imap-user").value;
+    const password = document.getElementById("imap-pass").value;
+    const status = document.getElementById("imap-status");
+
+    status.innerText = "Connecting and fetching...";
+
+    const response = await fetch(`${API_URL}/imap-fetch?user_id=${currentUser.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ host, username, password })
     });
+
+    if (!response.ok) {
+        const error = await response.json();
+        status.innerText = `Error: ${error.detail}`;
+        return;
+    }
+
+    const data = await response.json();
+    status.innerText = `Fetched and analyzed ${data.fetched} email(s).`;
+    loadHistory();
 });
