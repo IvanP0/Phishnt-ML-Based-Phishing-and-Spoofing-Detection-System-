@@ -3,6 +3,7 @@ import sqlite3
 import json
 import os
 from src.dashboard.auth import hash_password, verify_password
+from datetime import datetime
 
 DB_PATH = "data/processed/phishing_platform.db"
 
@@ -19,6 +20,7 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER,
             sender TEXT, subject TEXT, body TEXT, received_at TEXT,
+            links TEXT,
             FOREIGN KEY(user_id) REFERENCES users(id)
         );
         CREATE TABLE IF NOT EXISTS features (
@@ -45,25 +47,31 @@ def init_db():
             role TEXT DEFAULT 'user',
             created_at TEXT
         );
-
         CREATE TABLE IF NOT EXISTS explanations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             email_id INTEGER,
             matched_keywords TEXT,
             top_terms TEXT,
             FOREIGN KEY(email_id) REFERENCES emails(id)
-);
+        );
+        CREATE TABLE IF NOT EXISTS deep_scans (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email_id INTEGER,
+            result_json TEXT,
+            created_at TEXT,
+            FOREIGN KEY(email_id) REFERENCES emails(id)
+        );
     """)
     conn.commit()
     conn.close()
 
 
-def save_email(user_id, sender, subject, body, received_at) -> int:
+def save_email(user_id, sender, subject, body, received_at, links) -> int:
     conn = get_connection()
     cur = conn.cursor()
     cur.execute(
-        "INSERT INTO emails (user_id, sender, subject, body, received_at) VALUES (?, ?, ?, ?, ?)",
-        (user_id, sender, subject, body, received_at)
+        "INSERT INTO emails (user_id, sender, subject, body, received_at, links) VALUES (?, ?, ?, ?, ?, ?)",
+        (user_id, sender, subject, body, received_at, json.dumps(links))
     )
     email_id = cur.lastrowid
     conn.commit()
@@ -238,6 +246,7 @@ def save_explanation(email_id: int, matched_keywords: list, top_terms: list) -> 
 
 
 def get_explanation(email_id: int) -> dict | None:
+
     conn = get_connection()
     cur = conn.cursor()
     cur.execute("SELECT matched_keywords, top_terms FROM explanations WHERE email_id = ?", (email_id,))
@@ -251,6 +260,47 @@ def get_explanation(email_id: int) -> dict | None:
         "matched_keywords": json.loads(row[0]),
         "top_terms": json.loads(row[1])
     }
+
+
+def save_deep_scan(email_id: int, result: dict) -> None:
+
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO deep_scans (email_id, result_json, created_at) VALUES (?, ?, ?)",
+        (email_id, json.dumps(result), datetime.now().isoformat())
+    )
+    conn.commit()
+    conn.close()
+
+
+
+def get_deep_scan(email_id: int) -> dict | None:
+
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT result_json FROM deep_scans WHERE email_id = ?", (email_id,))
+    row = cur.fetchone()
+    conn.close()
+
+    if not row:
+        return None
+
+    return json.loads(row[0])
+
+def get_email_links(email_id: int) -> list[str]:
+
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT links FROM emails WHERE id = ?", (email_id,))
+    row = cur.fetchone()
+    conn.close()
+
+    if not row:
+        return []
+
+    return json.loads(row[0])
+
 
 if __name__ == "__main__":
     init_db()

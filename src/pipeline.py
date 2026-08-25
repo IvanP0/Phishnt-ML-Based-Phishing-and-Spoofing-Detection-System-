@@ -38,10 +38,15 @@ def run_pipeline_on_email(user_id: int, email: dict):
         previous_result["duplicate"] = True
         return previous_result
 
-    email_id = save_email(user_id, email["sender"], email["subject"], email["body"], email["timestamp"])
-
     # Module 2 - Preprocessing
     processed = preprocessing(email)
+
+ # Save the email now that we have its extracted links
+ 
+    email_id = save_email(
+        user_id, email["sender"], email["subject"], email["body"],
+        email["timestamp"], processed["links"]
+    )
 
     # Module 4 - Threat Intelligence
     links = processed["links"]

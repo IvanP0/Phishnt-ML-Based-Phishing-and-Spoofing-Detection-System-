@@ -316,3 +316,12 @@ tr:hover td {
     font-size: 0.78rem;
     margin-left: 6px;
 }
+
+.deep-scan-flag {
+  color: var(--critical);
+  font-size: 0.85rem;
+}
+
+#deep-scan-btn {
+  margin-top: 12px;
+}

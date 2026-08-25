@@ -123,6 +123,44 @@ async function showDetail(scan) {
         <p>${keywordChips || "None found"}</p>
         <h3>Top Contributing Terms</h3>
         <p>${termChips || "None found"}</p>
+        <button id="deep-scan-btn">Deep Scan Link</button>
+        <div id="deep-scan-result"></div>
+    `;
+
+    document.getElementById("deep-scan-btn").addEventListener("click", () => runDeepScan(scan.id));
+}
+
+
+async function runDeepScan(emailId) {
+    const resultDiv = document.getElementById("deep-scan-result");
+    resultDiv.innerHTML = "<p>Scanning... (this can take up to 30 seconds)</p>";
+
+    const response = await fetch(`${API_URL}/deep-scan/${emailId}`, { method: "POST" });
+
+    if (!response.ok) {
+        const error = await response.json();
+        resultDiv.innerHTML = `<p>Error: ${error.detail}</p>`;
+        return;
+    }
+
+    const result = await response.json();
+    renderDeepScanResult(result);
+}
+
+
+function renderDeepScanResult(result) {
+    const resultDiv = document.getElementById("deep-scan-result");
+
+    const flagsHtml = result.suspicious_flags.length
+        ? result.suspicious_flags.map(f => `<p class="deep-scan-flag"> ${f}</p>`).join("")
+        : "<p>No suspicious behavior detected.</p>";
+
+    resultDiv.innerHTML = `
+        <h3>Deep Scan Result</h3>
+        ${flagsHtml}
+        <p><strong>Requests made:</strong> ${result.request.length}</p>
+        <p><strong>Downloads:</strong> ${result.downloads.length ? result.downloads.join(", ") : "None"}</p>
+        <img src="data:image/png;base64,${result.screenshot}" style="max-width: 100%; border-radius: 8px; margin-top: 10px;">
     `;
 }
 

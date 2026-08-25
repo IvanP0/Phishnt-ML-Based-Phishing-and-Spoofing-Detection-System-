@@ -5,7 +5,9 @@ from pydantic import BaseModel
 from src.result_store.db import get_explanation
 from src.result_store.db import init_db, create_user, authenticate_user, get_all_scans
 from src.pipeline import run_pipeline
-
+from src.threat_intelligence.sandbox_scanner import run_sandboxed_scan
+from src.result_store.db import save_deep_scan, get_deep_scan, get_email_links
+from src.feature_engineering.tokenizer_utils import extract_domain
 from src.ingestion.imap_client import connect_to_mailbox, fetch_unread_emails
 from src.pipeline import run_pipeline_on_email
 
@@ -44,9 +46,6 @@ def register(payload: RegisterRequest):
     
     return {"user_id": user_id}
     
-
-
-
 
 @app.post("/login")
 def login(payload: LoginRequest):
@@ -106,3 +105,28 @@ def imap_fetch(payload: ImapRequest, user_id: int):
         "fetched": len(emails),
         "results": result_list
     }
+
+@app.post("/deep-scan/{email_id}")
+def start_deep_scan(email_id: int):
+    """
+    Runs a sandboxed deep scan on the given email's link and saves
+    the result. This is synchronous and can take up to ~30 seconds.
+    """
+    link_list = get_email_links(email_id)
+    if not link_list:
+        raise HTTPException(400, f"No links found in this email")
+    result = run_sandboxed_scan(link_list[0])
+    save_deep_scan(email_id, result)
+
+    return result
+
+
+@app.get("/deep-scan-result/{email_id}")
+def deep_scan_result(email_id: int):
+    """
+    Returns the saved deep scan result for an email, if one exists.
+    """
+    result = get_deep_scan(email_id)
+    if result is None:
+        raise HTTPException(404, "No deep scans found")
+    return result
