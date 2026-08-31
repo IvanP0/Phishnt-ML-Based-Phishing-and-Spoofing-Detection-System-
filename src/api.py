@@ -1,6 +1,12 @@
 
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
+from fastapi import Request
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from src.result_store.db import set_security_question, verify_security_answer, update_password, get_security_question
+
 from pydantic import BaseModel
 from src.result_store.db import get_explanation
 from src.result_store.db import init_db, create_user, authenticate_user, get_all_scans
@@ -12,8 +18,10 @@ from src.ingestion.imap_client import connect_to_mailbox, fetch_unread_emails
 from src.pipeline import run_pipeline_on_email
 
 init_db()
+limiter = Limiter(key_func=get_remote_address)
 app = FastAPI()
-
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # allow your browser extension / frontend to call this API
 app.add_middleware(
     CORSMiddleware,
@@ -31,24 +39,38 @@ class RegisterRequest(BaseModel):
     username: str
     password: str
 
-
 class LoginRequest(BaseModel):
     username: str
     password: str
 
+class SecurityQuestionRequest(BaseModel):
+    username: str
+    question: str
+    answer: str
 
-@app.post("/register")
-def register(payload: RegisterRequest):
+class VerifyAnswerRequest(BaseModel):
+    username: str
+    answer: str
 
-    user_id = create_user(payload.username, payload.password)
-    if user_id is None:
-        raise HTTPException(400, "Invalid credentials")
-    
-    return {"user_id": user_id}
-    
+class ResetPasswordRequest(BaseModel):
+    user_id: int
+    new_password: str
+
+class RegisterRequest(BaseModel):
+    username: str
+    password: str
+    security_question: str
+    security_answer: str
+
+class SetSecurityQuestionRequest(BaseModel):
+    user_id: int
+    question: str
+    answer: str
+
 
 @app.post("/login")
-def login(payload: LoginRequest):
+@limiter.limit("5/minute")
+def login(request: Request, payload: LoginRequest):
     """
     Authenticates a user. Returns their id and role if valid,
     or a 401 error if invalid.
@@ -62,19 +84,20 @@ def login(payload: LoginRequest):
 
 
 @app.post("/analyze")
-async def analyze(user_id: int, file: UploadFile):
+@limiter.limit("10/minute")
+async def analyze(request: Request, user_id: int, file: UploadFile):
     raw_bytes = await file.read()
     return run_pipeline(user_id, raw_bytes)
 
 
 
 @app.get("/scans/{user_id}")
-def scans(user_id: int, role: str = "user"):
+def scans(request: Request, user_id: int, role: str = "user"):
     return get_all_scans(user_id, role)
 
 
 @app.get("/explain/{email_id}")
-def explain(email_id: int):
+def explain(request: Request, email_id: int):
     result = get_explanation(email_id)
     if result is None:
         raise HTTPException(404, "No explanation found")
@@ -82,7 +105,8 @@ def explain(email_id: int):
 
 
 @app.post("/imap-fetch")
-def imap_fetch(payload: ImapRequest, user_id: int):
+@limiter.limit("3/minute")
+def imap_fetch(request: Request, payload: ImapRequest, user_id: int):
     """
     Connects to a user's mailbox, fetches unread emails, and runs
     each one through the detection pipeline.
@@ -107,12 +131,14 @@ def imap_fetch(payload: ImapRequest, user_id: int):
     }
 
 @app.post("/deep-scan/{email_id}")
-def start_deep_scan(email_id: int):
+@limiter.limit("2/minute")
+def start_deep_scan(request: Request, email_id: int):
     """
     Runs a sandboxed deep scan on the given email's link and saves
     the result. This is synchronous and can take up to ~30 seconds.
     """
     link_list = get_email_links(email_id)
+
     if not link_list:
         raise HTTPException(400, f"No links found in this email")
     result = run_sandboxed_scan(link_list[0])
@@ -122,11 +148,61 @@ def start_deep_scan(email_id: int):
 
 
 @app.get("/deep-scan-result/{email_id}")
-def deep_scan_result(email_id: int):
+def deep_scan_result(request: Request, email_id: int):
     """
     Returns the saved deep scan result for an email, if one exists.
     """
     result = get_deep_scan(email_id)
+
     if result is None:
         raise HTTPException(404, "No deep scans found")
+    
     return result
+
+@app.get("/security-question/{username}")
+def security_question(username: str):
+
+    result = get_security_question(username)
+
+    if result is None:
+        raise HTTPException(404, "No security question found for this username")
+    
+    return {"question": result}
+
+
+@app.post("/verify-answer")
+def verify_answer(payload: VerifyAnswerRequest):
+
+    result = verify_security_answer(payload.username, payload.answer)
+
+    if result is None:
+        raise HTTPException(401, "Incorrect Security Answer")
+    return {"user_id": result}
+
+
+@app.post("/reset-password")
+def reset_password(payload: ResetPasswordRequest):
+
+    update_password(payload.user_id, payload.new_password)
+
+    return {"message": "Password updated successfully"}
+
+@app.post("/register")
+@limiter.limit("3/minute")
+def register(request: Request, payload: RegisterRequest):
+    user_id = create_user(payload.username, payload.password)
+
+    if user_id is None:
+        raise HTTPException(400, "Invalid credentials")
+
+    set_security_question(user_id, payload.security_question, payload.security_answer)
+
+    return {"user_id": user_id}
+
+@app.post("/set-security-question")
+def set_question(payload: SetSecurityQuestionRequest):
+    """
+    Sets or updates a user's security question.
+    """
+    set_security_question(payload.user_id, payload.question, payload.answer)
+    return {"message": "Security question set successfully"}

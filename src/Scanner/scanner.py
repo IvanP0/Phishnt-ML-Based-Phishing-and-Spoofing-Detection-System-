@@ -35,9 +35,7 @@ def scan_url(url: str) -> dict:
 
         page.on("request", lambda request: request_made.append(request.url))
         page.on("response", lambda response: response_rec.append(response.url))
-        page.on(
-            "download", lambda download: downloads.append(download.suggested_filename)
-        )
+        page.on("download", lambda download: downloads.append(download.suggested_filename))
 
         # ___________________________________________#
 

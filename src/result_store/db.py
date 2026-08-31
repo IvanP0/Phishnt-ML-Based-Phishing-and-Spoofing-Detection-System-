@@ -4,6 +4,7 @@ import json
 import os
 from src.dashboard.auth import hash_password, verify_password
 from datetime import datetime
+import bcrypt
 
 DB_PATH = "data/processed/phishing_platform.db"
 
@@ -45,7 +46,9 @@ def init_db():
             username TEXT UNIQUE NOT NULL,
             password_hash TEXT NOT NULL,
             role TEXT DEFAULT 'user',
-            created_at TEXT
+            created_at TEXT,
+            security_question TEXT,
+            security_answer_hash TEXT
         );
         CREATE TABLE IF NOT EXISTS explanations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -300,6 +303,65 @@ def get_email_links(email_id: int) -> list[str]:
         return []
 
     return json.loads(row[0])
+
+def set_security_question(user_id: int, question: str, answer: str) -> None:
+
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "UPDATE users SET security_question = ?, security_answer_hash = ? WHERE id = ?",
+        (question, hash_password(answer), user_id)
+    )
+    conn.commit()
+    conn.close()
+
+
+def verify_security_answer(username: str, answer: str) -> int | None:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT security_answer_hash, id FROM users WHERE username = ?",
+        (username,)
+    )
+    row = cur.fetchone()
+    conn.close()
+
+    if not row:
+        return None
+
+    hashed, user_id = row  
+    if verify_password(answer, hashed):
+        return user_id
+    
+    else:
+        return None
+
+def update_password(user_id: int, new_password: str) -> None:
+
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "UPDATE users SET password_hash = ? WHERE id = ?",
+        (hash_password(new_password), user_id)
+    )
+    conn.commit()
+    conn.close()
+
+def get_security_question(username: str) -> str | None:
+    """
+    Fetches the stored security question for a username, so the
+    frontend can display it during a reset attempt.
+    """
+
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT security_question FROM users WHERE username = ?", (username,))
+    row = cur.fetchone()
+    conn.close()
+    if not row or row[0] is None:
+        return None
+
+    return row[0]
 
 
 if __name__ == "__main__":
