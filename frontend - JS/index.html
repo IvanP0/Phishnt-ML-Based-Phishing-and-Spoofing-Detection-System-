@@ -8,7 +8,7 @@
 </head>
 <body>
     <div id="auth-section">
-        <h1>Phishing Detector</h1>
+        <h1>Phishn't - Phishing Detector</h1>
         <div class="card">
             <h2>Login</h2>
             <input id="username" placeholder="Username">
@@ -29,7 +29,7 @@
             </div>
             <p id="auth-error"></p>
  
-            <p id="forgot-password-link" style="cursor:pointer; color: var(--accent); font-size: 0.85rem;">Forgot password?</p>
+            <p id="forgot-password-link">Forgot password?</p>
  
             <div id="reset-form" style="display:none;">
                 <input id="reset-username" placeholder="Username">
@@ -44,63 +44,126 @@
     </div>
  
     <div id="app-section" style="display:none;">
-        <div class="header-actions">
-            <button id="signout-btn">Sign Out</button>
-            <button id="imap-btn" class="secondary">📥 Connect Mailbox</button>
-        </div>
-        <h1>Phishing Detector</h1>
  
-        <div class="card" id="account-settings-card">
-            <h2>Account Settings</h2>
-            <select id="settings-question-select">
-                <option value="">-- Select a security question --</option>
-                <option value="What was your first pet's name?">What was your first pet's name?</option>
-                <option value="What city were you born in?">What city were you born in?</option>
-                <option value="What was your childhood nickname?">What was your childhood nickname?</option>
-                <option value="What is your mother's maiden name?">What is your mother's maiden name?</option>
-            </select>
-            <input id="settings-answer-input" placeholder="Your answer">
-            <button id="settings-save-btn">Save Security Question</button>
-            <p id="settings-status"></p>
-        </div>
- 
-        <div class="card">
-            <h2>Risk Distribution</h2>
-            <canvas id="risk-chart"></canvas>
-        </div>
- 
-        <div id="imap-form" class="card" style="display:none;">
-            <h2>Connect Mailbox</h2>
-            <input id="imap-host" placeholder="IMAP Server (e.g. imap.gmail.com)">
-            <input id="imap-user" placeholder="Email Address">
-            <input id="imap-pass" type="password" placeholder="App Password">
-            <button id="imap-fetch-btn">Fetch Unread Emails</button>
-            <p id="imap-status"></p>
-        </div>
- 
-        <div class="card">
-            <h2>Manual Link Scan</h2>
-            <input id="manual-url-input" placeholder="https://suspicious-link.com">
-            <button id="manual-scan-btn">🔍 Scan URL</button>
-            <div id="manual-scan-result"></div>
-        </div>
- 
-        <div class="card">
-            <h2>Upload Email</h2>
-            <input type="file" id="file-input" accept=".eml,.txt">
-            <div class="divider">— or paste below —</div>
-            <textarea id="text-input" placeholder="Paste email content here (From:, Subject:, body, etc.)"></textarea>
-            <button id="analyze-btn">Analyze</button>
-            <div id="result"></div>
-        </div>
- 
-        <div class="card scan-layout">
-            <div class="scan-sidebar">
-                <h2 id="history-title">Scan History</h2>
-                <div id="scan-list"></div>
+        <!-- Top bar: brand left, utility actions right -->
+        <div class="topbar">
+            <h1>Phishn't - Phishing Detector</h1>
+            <div class="header-actions">
+                <button id="imap-btn" class="secondary">📥 Connect Mailbox</button>
+                <button id="signout-btn">Sign Out</button>
             </div>
-            <div class="scan-detail" id="scan-detail">
-                <p class="empty-state">Select a scan to see details</p>
+        </div>
+ 
+        <div class="app-shell">
+ 
+            <!-- Left sidebar: page navigation -->
+        <nav class="app-nav">
+            <button class="nav-item active" data-page="page-email-scanner">
+                <span class="nav-icon">📧</span> Email Scanner
+            </button>
+            <button class="nav-item" data-page="page-link-scanner">
+                <span class="nav-icon">🔗</span> Link Scanner
+            </button>
+            <button class="nav-item" data-page="page-all-scans">
+                <span class="nav-icon">📜</span> All Scans
+            </button>
+            <button class="nav-item" data-page="page-about">
+                <span class="nav-icon">ℹ️</span> About Us
+            </button>
+        </nav>
+ 
+            <!-- Main content area -->
+            <div class="app-main">
+ 
+                <div id="imap-form" class="card" style="display:none;">
+                    <h2>Connect Mailbox</h2>
+                    <input id="imap-host" placeholder="IMAP Server (e.g. imap.gmail.com)">
+                    <input id="imap-user" placeholder="Email Address">
+                    <input id="imap-pass" type="password" placeholder="App Password">
+                    <button id="imap-fetch-btn">Fetch Unread Emails</button>
+                    <p id="imap-status"></p>
+                </div>
+ 
+                <!-- PAGE: Email Scanner -->
+                <section id="page-email-scanner" class="page">
+                <div class="card" id="account-settings-card">
+                    <h2>Account Settings</h2>
+                        <select id="settings-question-select">
+                            <option value="">-- Select a security question --</option>
+                            <option value="What was your first pet's name?">What was your first pet's name?</option>
+                            <option value="What city were you born in?">What city were you born in?</option>
+                            <option value="What was your childhood nickname?">What was your childhood nickname?</option>
+                            <option value="What is your mother's maiden name?">What is your mother's maiden name?</option>
+                        </select>
+                        <input id="settings-answer-input" placeholder="Your answer">
+                        <button id="settings-save-btn">Save Security Question</button>
+                        <p id="settings-status"></p>
+                    </div>
+ 
+                    <div class="card">
+                        <h2>Risk Distribution</h2>
+                        <canvas id="risk-chart"></canvas>
+                    </div>
+ 
+                    <div class="card">
+                        <h2>Upload Email</h2>
+                        <input type="file" id="file-input" accept=".eml,.txt">
+                        <div class="divider">or paste below</div>
+                        <textarea id="text-input" placeholder="Paste email content here (From:, Subject:, body, etc.)"></textarea>
+                        <button id="analyze-btn">Analyze</button>
+                        <div id="result"></div>
+                    </div>
+ 
+                    <div class="card scan-layout">
+                        <div class="scan-sidebar">
+                            <h2 id="history-title">Scan History</h2>
+                            <div id="scan-list"></div>
+                        </div>
+                        <div class="scan-detail" id="scan-detail">
+                            <p class="empty-state">Select a scan to see details</p>
+                        </div>
+                    </div>
+                </section>
+ 
+                <!-- PAGE: Link Scanner -->
+                <section id="page-link-scanner" class="page" style="display:none;">
+                    <div class="card">
+                        <h2>Manual Link Scan</h2>
+                        <input id="manual-url-input" placeholder="https://suspicious-link.com">
+                        <button id="manual-scan-btn">🔍 Scan URL</button>
+                        <div id="manual-scan-result"></div>
+                    </div>
+                </section>
+ 
+            <!-- PAGE: About Us -->
+            <section id="page-about" class="page" style="display:none;">
+                <div class="card">
+                    <h2>About This Project</h2>
+                    <h3>PhishGuard — Phishing Detection & Threat Intelligence Platform</h3>
+                    <p style="color: var(--text-muted); line-height: 1.7; font-size: 0.92rem;">
+                        A machine learning–based email phishing detection system combining
+                        NLP feature engineering (TF-IDF, N-grams, lexicon scoring, link entropy),
+                        an ensemble classifier (Logistic Regression, Naive Bayes, Random Forest),
+                        live threat intelligence via VirusTotal, homograph/IDN spoofing detection,
+                        and a sandboxed deep-scan module for behavioral URL analysis.
+                    </p>
+                    <p style="color: var(--text-faint); font-size: 0.85rem; margin-top: 16px;">
+                        Built as part of BN304 — Industry Based Project, Melbourne Institute of Technology.
+                    </p>
+                </div>
+            </section>
+
+            <!-- PAGE: All Scans -->
+            <section id="page-all-scans" class="page" style="display:none;">
+                <div class="card">
+                    <h2>All Scan History</h2>
+                    <div id="all-scans-list"></div>
+                </div>
+                <div class="card" id="all-scans-detail-card" style="display:none;">
+                    <div class="scan-detail" id="all-scans-detail"></div>
+                </div>
+            </section>
+            
             </div>
         </div>
     </div>

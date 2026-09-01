@@ -6,6 +6,98 @@ const API_URL = USE_LOCAL
 let currentUser = null;
 let riskChartInstance = null;
 
+// --- PAGE NAVIGATION ---
+document.querySelectorAll(".nav-item").forEach(btn => {
+    btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".page").forEach(p => p.style.display = "none");
+
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.page).style.display = "block";
+
+        if (btn.dataset.page === "page-all-scans") {
+            renderAllScans();
+        }
+    });
+});
+
+function renderAllScans() {
+    const list = document.getElementById("all-scans-list");
+    list.innerHTML = "";
+
+    window.allScans.forEach(scan => {
+        const riskClass = "risk-" + scan.risk_tier.toLowerCase();
+        const percentage = (scan.probability * 100).toFixed(0);
+        const item = document.createElement("div");
+        item.className = "scan-item";
+        item.innerHTML = `
+        ${scan.subject}<br>
+        <span class="risk-badge ${riskClass}">${scan.risk_tier}</span>
+        <span class="risk-percent">${percentage}%</span>
+    `;
+        item.addEventListener("click", () => showAllScansDetail(scan));
+        list.appendChild(item);
+    });
+}
+
+async function showAllScansDetail(scan) {
+    const response = await fetch(`${API_URL}/explain/${scan.id}`);
+    const explanation = await response.json();
+
+    const detailCard = document.getElementById("all-scans-detail-card");
+    const detail = document.getElementById("all-scans-detail");
+
+    const keywordChips = explanation.matched_keywords.map(k => `<span class="keyword-chip">${k}</span>`).join("");
+    const termChips = explanation.top_terms.map(t => `<span class="keyword-chip">${t}</span>`).join("");
+
+    detail.innerHTML = `
+        <h2>${scan.subject}</h2>
+        <p><strong>From:</strong> ${scan.sender}</p>
+        <p><strong>Risk:</strong> ${scan.risk_tier} (${(scan.probability * 100).toFixed(0)}%)</p>
+        <h3>Flagged Keywords</h3>
+        <p>${keywordChips || "None found"}</p>
+        <h3>Top Contributing Terms</h3>
+        <p>${termChips || "None found"}</p>
+        <button id="all-scans-deep-scan-btn">Deep Scan Link</button>
+        <div id="all-scans-deep-scan-result"></div>
+    `;
+
+    detailCard.style.display = "block";
+
+    detailCard.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    document.getElementById("all-scans-deep-scan-btn").addEventListener("click", async () => {
+        const resultDiv = document.getElementById("all-scans-deep-scan-result");
+        resultDiv.innerHTML = "<p>Scanning... (this can take up to 30 seconds)</p>";
+
+        const scanResponse = await fetch(`${API_URL}/deep-scan/${scan.id}`, { method: "POST" });
+
+        if (!scanResponse.ok) {
+            const error = await scanResponse.json();
+            resultDiv.innerHTML = `<p>Error: ${error.detail}</p>`;
+            return;
+        }
+
+        const result = await scanResponse.json();
+
+        if (result.error) {
+            resultDiv.innerHTML = `<p>Could not scan this URL: ${result.error}</p>`;
+            return;
+        }
+
+        const flagsHtml = result.suspicious_flags.length
+            ? result.suspicious_flags.map(f => `<p class="deep-scan-flag"> ${f}</p>`).join("")
+            : "<p>No suspicious behavior detected.</p>";
+
+        resultDiv.innerHTML = `
+            ${flagsHtml}
+            <p><strong>Requests made:</strong> ${result.requests ? result.requests.length : result.request.length}</p>
+            <p><strong>Downloads:</strong> ${result.downloads.length ? result.downloads.join(", ") : "None"}</p>
+            <img src="data:image/png;base64,${result.screenshot}" style="max-width: 100%; border-radius: 8px; margin-top: 10px;">
+        `;
+    });
+}
+
 // --Forget PW --
 document.getElementById("forgot-password-link").addEventListener("click", () => {
     const form = document.getElementById("reset-form");
@@ -237,13 +329,17 @@ async function loadHistory() {
     const response = await fetch(`${API_URL}/scans/${currentUser.id}?role=${currentUser.role}`);
     const scans = await response.json();
 
+    window.allScans = scans; // store full list for the "All Scans" page to use
+
     document.getElementById("history-title").innerText =
         currentUser.role === "admin" ? "All Users' Scans" : "Your Scans";
 
     const list = document.getElementById("scan-list");
     list.innerHTML = "";
 
-    scans.forEach(scan => {
+    const recentScans = scans.slice(0, 5);
+
+    recentScans.forEach(scan => {
         const riskClass = "risk-" + scan.risk_tier.toLowerCase();
         const percentage = (scan.probability * 100).toFixed(0);
         const item = document.createElement("div");
@@ -256,6 +352,7 @@ async function loadHistory() {
         item.addEventListener("click", () => showDetail(scan));
         list.appendChild(item);
     });
+
     renderRiskChart();
 }
 
@@ -278,7 +375,7 @@ async function showDetail(scan) {
         <button id="deep-scan-btn">Deep Scan Link</button>
         <div id="deep-scan-result"></div>
     `;
-
+    document.getElementById("scan-detail").scrollIntoView({ behavior: "smooth", block: "start" });
     document.getElementById("deep-scan-btn").addEventListener("click", () => runDeepScan(scan.id));
 }
 
