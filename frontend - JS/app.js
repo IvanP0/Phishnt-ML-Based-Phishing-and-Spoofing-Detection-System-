@@ -6,6 +6,49 @@ const API_URL = USE_LOCAL
 let currentUser = null;
 let riskChartInstance = null;
 
+
+function renderAdminTimeChart(scans) {
+    // same logic as renderTimeChart, just targeting "admin-time-chart"
+    const countsByDate = {};
+    scans.forEach(scan => {
+        if (!scan.received_at) return;
+        const date = new Date(scan.received_at);
+        if (isNaN(date.getTime())) return;
+        const dateStr = date.toISOString().split("T")[0];
+        countsByDate[dateStr] = (countsByDate[dateStr] || 0) + 1;
+    });
+
+    const sortedDates = Object.keys(countsByDate).sort();
+
+    if (window.adminTimeChartInstance) {
+        window.adminTimeChartInstance.destroy();
+    }
+
+    window.adminTimeChartInstance = new Chart(document.getElementById("admin-time-chart"), {
+        type: "line",
+        data: {
+            labels: sortedDates,
+            datasets: [{
+                label: "All Scans",
+                data: sortedDates.map(d => countsByDate[d]),
+                borderColor: "#5b7cfa",
+                backgroundColor: "rgba(91,124,250,0.15)",
+                tension: 0.3,
+                fill: true
+            }]
+        },
+        options: {
+            plugins: { legend: { labels: { color: "#e6e8ee" } } },
+            scales: {
+                x: { ticks: { color: "#8b93ab" } },
+                y: { ticks: { color: "#8b93ab" }, beginAtZero: true }
+            }
+        }
+    });
+}
+
+
+
 // --- PAGE NAVIGATION ---
 document.querySelectorAll(".nav-item").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -17,34 +60,225 @@ document.querySelectorAll(".nav-item").forEach(btn => {
 
         if (btn.dataset.page === "page-all-scans") {
             renderAllScans();
+            renderAdminTimeChart(window.allScans);
         }
     });
 });
+
+let timeChartInstance = null;
+let userScopedChartInstance = null;
+
+function renderTimeChart(scans) {
+    const countsByDate = {};
+    scans.forEach(scan => {
+        if (!scan.received_at) return; // skip scans with no timestamp
+        const date = new Date(scan.received_at);
+        if (isNaN(date.getTime())) return; // skip invalid dates
+        const dateStr = date.toISOString().split("T")[0];
+        countsByDate[dateStr] = (countsByDate[dateStr] || 0) + 1;
+    });
+
+    const sortedDates = Object.keys(countsByDate).sort();
+
+    if (timeChartInstance) {
+        timeChartInstance.destroy();
+    }
+
+    timeChartInstance = new Chart(document.getElementById("time-chart"), {
+        type: "line",
+        data: {
+            labels: sortedDates,
+            datasets: [{
+                label: "Scans",
+                data: sortedDates.map(d => countsByDate[d]),
+                borderColor: "#5b7cfa",
+                backgroundColor: "rgba(91,124,250,0.15)",
+                tension: 0.3,
+                fill: true
+            }]
+        },
+        options: {
+            plugins: { legend: { labels: { color: "#e6e8ee" } } },
+            scales: {
+                x: { ticks: { color: "#8b93ab" }, grid: { color: "#232838" } },
+                y: { ticks: { color: "#8b93ab" }, grid: { color: "#232838" }, beginAtZero: true }
+            }
+        }
+    });
+}
 
 function renderAllScans() {
     const list = document.getElementById("all-scans-list");
     list.innerHTML = "";
 
-    window.allScans.forEach(scan => {
-        const riskClass = "risk-" + scan.risk_tier.toLowerCase();
-        const percentage = (scan.probability * 100).toFixed(0);
-        const item = document.createElement("div");
-        item.className = "scan-item";
-        item.innerHTML = `
-        ${scan.subject}<br>
-        <span class="risk-badge ${riskClass}">${scan.risk_tier}</span>
-        <span class="risk-percent">${percentage}%</span>
+    const nameFilter = document.getElementById("user-id-filter").value.trim().toLowerCase();
+    const dateFrom = document.getElementById("date-from").value;
+    const dateTo = document.getElementById("date-to").value;
+    const filterValue = document.getElementById("user-id-filter").value.trim().toLowerCase();
+
+    let scans = window.allScans;
+
+    if (dateFrom) {
+        const fromDate = new Date(dateFrom);
+        scans = scans.filter(s => s.received_at && new Date(s.received_at) >= fromDate);
+    }
+    if (dateTo) {
+        const toDate = new Date(dateTo);
+        toDate.setHours(23, 59, 59, 999); // include the whole "to" day
+        scans = scans.filter(s => s.received_at && new Date(s.received_at) <= toDate);
+    }
+    
+    if (filterValue) {
+        scans = scans.filter(s => s.subject.toLowerCase().includes(filterValue));
+    }
+
+    if (currentUser.role !== "admin") {
+        // regular user: flat list, no grouping, no folders
+        scans.forEach(scan => {
+            const riskClass = "risk-" + scan.risk_tier.toLowerCase();
+            const percentage = (scan.probability * 100).toFixed(0);
+            const item = document.createElement("div");
+            item.className = "scan-item";
+            item.innerHTML = `
+                <strong>Header:</strong> ${scan.subject}<br>
+                <strong>Scanned:</strong> ${formatScanTime(scan.received_at)}<br>
+                <strong>Score:</strong> <span class="risk-badge ${riskClass}">${scan.risk_tier}</span>
+                <span class="risk-percent">${percentage}%</span>
+            `;
+            item.addEventListener("click", () => showAllScansDetail(scan));
+            list.appendChild(item);
+        });
+        return;
+    }
+    // group by username (falls back to "You" if no username field, i.e. non-admin)
+    const groups = {};
+    scans.forEach(scan => {
+        const key = scan.username || "You";
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(scan);
+    });
+
+    const matchingUsernames = Object.keys(groups).filter(name =>
+        !nameFilter || name.toLowerCase().includes(nameFilter)
+    );
+    matchingUsernames.sort((a, b) => {
+        const avgA = groups[a].reduce((sum, s) => sum + s.probability, 0) / groups[a].length;
+        const avgB = groups[b].reduce((sum, s) => sum + s.probability, 0) / groups[b].length;
+        return avgB - avgA; // highest risk first
+    });
+
+    matchingUsernames.forEach(username => {
+        const userScans = groups[username];
+
+        // calculate per-user aggregate stats
+        const avgProbability = userScans.reduce((sum, s) => sum + s.probability, 0) / userScans.length;
+        const criticalCount = userScans.filter(s => s.risk_tier === "Critical").length;
+        const highCount = userScans.filter(s => s.risk_tier === "High").length;
+
+        const folder = document.createElement("div");
+        folder.className = "user-folder";
+
+        const header = document.createElement("div");
+        header.className = "user-folder-header";
+        header.innerHTML = `
+        <div>
+            <strong>${username}</strong>
+            <span class="risk-percent">${userScans.length} scan(s)</span>
+        </div>
+        <div>
+            <span class="risk-percent">Avg risk: ${(avgProbability * 100).toFixed(0)}%</span>
+            ${criticalCount > 0 ? `<span class="risk-badge risk-critical" style="margin-left:6px;">${criticalCount} Critical</span>` : ""}
+            ${highCount > 0 ? `<span class="risk-badge risk-high" style="margin-left:6px;">${highCount} High</span>` : ""}
+        </div>
     `;
-        item.addEventListener("click", () => showAllScansDetail(scan));
-        list.appendChild(item);
+        const itemsContainer = document.createElement("div");
+        itemsContainer.className = "user-folder-items";
+        itemsContainer.style.display = "none";
+
+        groups[username].forEach(scan => {
+            const riskClass = "risk-" + scan.risk_tier.toLowerCase();
+            const percentage = (scan.probability * 100).toFixed(0);
+            const item = document.createElement("div");
+            item.className = "scan-item";
+            item.innerHTML = `
+                <strong>Header:</strong> ${scan.subject}<br>
+                <strong>Scanned:</strong> ${formatScanTime(scan.received_at)}<br>
+                <strong>Score:</strong> <span class="risk-badge ${riskClass}">${scan.risk_tier}</span>
+                <span class="risk-percent">${percentage}%</span>
+            `;
+            item.addEventListener("click", () => showAllScansDetail(scan));
+            itemsContainer.appendChild(item);
+        });
+
+        header.addEventListener("click", () => {
+            itemsContainer.style.display = itemsContainer.style.display === "none" ? "block" : "none";
+        });
+
+        folder.appendChild(header);
+        folder.appendChild(itemsContainer);
+        list.appendChild(folder);
+    });
+
+    // if the filter narrows to exactly one user, show a scoped chart for them
+    if (nameFilter && matchingUsernames.length === 1) {
+        renderUserScopedChart(matchingUsernames[0], groups[matchingUsernames[0]]);
+    } else {
+        document.getElementById("user-scoped-chart-card").style.display = "none";
+    }
+}
+
+function renderUserScopedChart(username, scans) {
+    const card = document.getElementById("user-scoped-chart-card");
+    document.getElementById("user-scoped-chart-title").innerText = `${username}'s Scan Trend`;
+    card.style.display = "block";
+
+    const countsByDate = {};
+    scans.forEach(scan => {
+        if (!scan.received_at) return;
+        const date = new Date(scan.received_at);
+        if (isNaN(date.getTime())) return;
+        const dateStr = date.toISOString().split("T")[0];
+        countsByDate[dateStr] = (countsByDate[dateStr] || 0) + 1;
+    });
+    const sortedDates = Object.keys(countsByDate).sort();
+
+    if (userScopedChartInstance) {
+        userScopedChartInstance.destroy();
+    }
+
+    userScopedChartInstance = new Chart(document.getElementById("user-scoped-chart"), {
+        type: "line",
+        data: {
+            labels: sortedDates,
+            datasets: [{
+                label: username,
+                data: sortedDates.map(d => countsByDate[d]),
+                borderColor: "#5b7cfa",
+                backgroundColor: "rgba(91,124,250,0.15)",
+                tension: 0.3,
+                fill: true
+            }]
+        },
+        options: {
+            plugins: { legend: { labels: { color: "#e6e8ee" } } },
+            scales: {
+                x: { ticks: { color: "#8b93ab" } },
+                y: { ticks: { color: "#8b93ab" }, beginAtZero: true }
+            }
+        }
     });
 }
+
+document.getElementById("user-id-filter").addEventListener("input", renderAllScans);
+document.getElementById("date-from").addEventListener("input", renderAllScans);
+document.getElementById("date-to").addEventListener("input", renderAllScans);
+
+document.getElementById("user-id-filter").addEventListener("input", renderAllScans);
 
 async function showAllScansDetail(scan) {
     const response = await fetch(`${API_URL}/explain/${scan.id}`);
     const explanation = await response.json();
 
-    const detailCard = document.getElementById("all-scans-detail-card");
     const detail = document.getElementById("all-scans-detail");
 
     const keywordChips = explanation.matched_keywords.map(k => `<span class="keyword-chip">${k}</span>`).join("");
@@ -62,9 +296,7 @@ async function showAllScansDetail(scan) {
         <div id="all-scans-deep-scan-result"></div>
     `;
 
-    detailCard.style.display = "block";
 
-    detailCard.scrollIntoView({ behavior: "smooth", block: "start" });
 
     document.getElementById("all-scans-deep-scan-btn").addEventListener("click", async () => {
         const resultDiv = document.getElementById("all-scans-deep-scan-result");
@@ -97,6 +329,14 @@ async function showAllScansDetail(scan) {
         `;
     });
 }
+
+function formatScanTime(receivedAt) {
+    if (!receivedAt) return "Unknown time";
+    const date = new Date(receivedAt);
+    if (isNaN(date.getTime())) return "Unknown time";
+    return date.toLocaleString(); // e.g. "9/7/2026, 5:56:10 PM"
+}
+
 
 // --Forget PW --
 document.getElementById("forgot-password-link").addEventListener("click", () => {
@@ -243,6 +483,7 @@ document.getElementById("login-btn").addEventListener("click", async () => {
     currentUser = await response.json();
     currentUser.username = username;  // store username too, needed for the check below
 
+
     document.getElementById("auth-section").style.display = "none";
     document.getElementById("app-section").style.display = "block";
 
@@ -251,6 +492,11 @@ document.getElementById("login-btn").addEventListener("click", async () => {
     const settingsCard = document.getElementById("account-settings-card");
     settingsCard.style.display = questionCheck.ok ? "none" : "block";
 
+    if (currentUser.role !== "admin") {
+        document.getElementById("user-id-filter").style.display = "none";
+        document.getElementById("admin-time-chart").closest(".card").style.display = "none";
+        document.getElementById("user-scoped-chart-card").style.display = "none";
+    }
     loadHistory();
 });
 
@@ -324,6 +570,8 @@ document.getElementById("analyze-btn").addEventListener("click", async () => {
     loadHistory();
 });
 
+
+
 // --- LOAD SCAN HISTORY ---
 async function loadHistory() {
     const response = await fetch(`${API_URL}/scans/${currentUser.id}?role=${currentUser.role}`);
@@ -345,16 +593,20 @@ async function loadHistory() {
         const item = document.createElement("div");
         item.className = "scan-item";
         item.innerHTML = `
-        ${scan.subject}<br>
-        <span class="risk-badge ${riskClass}">${scan.risk_tier}</span>
-        <span class="risk-percent">${percentage}%</span>
-    `;
+            <strong>Header:</strong> ${scan.subject}<br>
+            <strong>Scanned:</strong> ${formatScanTime(scan.received_at)}<br>
+            <strong>Score:</strong> <span class="risk-badge ${riskClass}">${scan.risk_tier}</span>
+            <span class="risk-percent">${percentage}%</span>
+        `;
         item.addEventListener("click", () => showDetail(scan));
         list.appendChild(item);
     });
 
     renderRiskChart();
+    renderTimeChart(scans);
 }
+
+
 
 async function showDetail(scan) {
     const response = await fetch(`${API_URL}/explain/${scan.id}`);
@@ -380,6 +632,7 @@ async function showDetail(scan) {
 }
 
 
+
 async function runDeepScan(emailId) {
     const resultDiv = document.getElementById("deep-scan-result");
     resultDiv.innerHTML = "<p>Scanning... (this can take up to 30 seconds)</p>";
@@ -395,6 +648,7 @@ async function runDeepScan(emailId) {
     const result = await response.json();
     renderDeepScanResult(result);
 }
+
 
 
 function renderDeepScanResult(result) {
@@ -476,9 +730,13 @@ document.getElementById("imap-fetch-btn").addEventListener("click", async () => 
     loadHistory();
 });
 
+
+
 async function renderRiskChart() {
     const response = await fetch(`${API_URL}/scans/${currentUser.id}?role=${currentUser.role}`);
     const scans = await response.json();
+
+    window.currentScansForChart = scans; // keep a reference for the click handler
 
     const counts = { Low: 0, Medium: 0, High: 0, Critical: 0 };
 
@@ -503,6 +761,13 @@ async function renderRiskChart() {
         },
         options: {
             maintainAspectRatio: true,
+            onClick: (event, elements) => {
+                if (elements.length > 0) {
+                    const index = elements[0].index;
+                    const tier = riskChartInstance.data.labels[index];
+                    filterScanListByTier(tier);
+                }
+            },
             plugins: {
                 legend: {
                     labels: {
@@ -529,5 +794,37 @@ async function renderRiskChart() {
                 }
             }
         }
+    });
+}
+
+function filterScanListByTier(tier) {
+    document.getElementById("clear-filter-btn").style.display = "inline-block";
+    const list = document.getElementById("scan-list");
+    list.innerHTML = "";
+
+    const filtered = window.currentScansForChart.filter(scan => scan.risk_tier === tier);
+
+    const historyTitle = document.getElementById("history-title");
+    historyTitle.innerText = `${tier} Risk Scans (${filtered.length})`;
+
+    filtered.forEach(scan => {
+        const riskClass = "risk-" + scan.risk_tier.toLowerCase();
+        const percentage = (scan.probability * 100).toFixed(0);
+        const item = document.createElement("div");
+        item.className = "scan-item";
+        item.innerHTML = `
+            <strong>Header:</strong> ${scan.subject}<br>
+            <strong>Scanned:</strong> ${formatScanTime(scan.received_at)}<br>
+            <strong>Score:</strong> <span class="risk-badge ${riskClass}">${scan.risk_tier}</span>
+            <span class="risk-percent">${percentage}%</span>
+        `;
+        item.addEventListener("click", () => showDetail(scan));
+        list.appendChild(item);
+    });
+
+    list.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("clear-filter-btn").addEventListener("click", () => {
+        document.getElementById("clear-filter-btn").style.display = "none";
+        loadHistory(); // resets back to normal 5-recent view + title
     });
 }

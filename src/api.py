@@ -67,6 +67,9 @@ class SetSecurityQuestionRequest(BaseModel):
     question: str
     answer: str
 
+class ManualScanRequest(BaseModel):
+    url: str
+
 
 @app.post("/login")
 @limiter.limit("5/minute")
@@ -206,3 +209,10 @@ def set_question(payload: SetSecurityQuestionRequest):
     """
     set_security_question(payload.user_id, payload.question, payload.answer)
     return {"message": "Security question set successfully"}
+
+@app.post("/manual-deep-scan")
+@limiter.limit("5/minute")
+def manual_deep_scan(request: Request, payload: ManualScanRequest, user_id: int):
+
+    result = run_sandboxed_scan(payload.url)
+    return result

@@ -363,6 +363,36 @@ def get_security_question(username: str) -> str | None:
 
     return row[0]
 
+def get_all_scans(user_id: int, role: str = "user") -> list[dict]:
+    conn = get_connection()
+    cur = conn.cursor()
+
+    if role == "admin":
+        cur.execute("""
+            SELECT emails.id, emails.user_id, users.username, emails.sender, emails.subject,
+                emails.received_at, results.probability, results.risk_tier
+            FROM emails
+            JOIN results ON emails.id = results.email_id
+            JOIN users ON emails.user_id = users.id
+            ORDER BY emails.id DESC
+        """)
+        rows = cur.fetchall()
+        conn.close()
+        return [{"id": r[0], "user_id": r[1], "username": r[2], "sender": r[3], "subject": r[4],
+                "received_at": r[5], "probability": r[6], "risk_tier": r[7]} for r in rows]
+    else:
+        cur.execute("""
+            SELECT emails.id, emails.sender, emails.subject, emails.received_at,
+                   results.probability, results.risk_tier
+            FROM emails JOIN results ON emails.id = results.email_id
+            WHERE emails.user_id = ?
+            ORDER BY emails.id DESC
+        """, (user_id,))
+        rows = cur.fetchall()
+        conn.close()
+        return [{"id": r[0], "sender": r[1], "subject": r[2], "received_at": r[3],
+                  "probability": r[4], "risk_tier": r[5]} for r in rows]
+
 
 if __name__ == "__main__":
     init_db()

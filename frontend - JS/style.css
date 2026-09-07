@@ -548,6 +548,25 @@ input[type="file"]:hover {
     display: block;
 }
 
+.user-folder-header {
+    cursor: pointer;
+    padding: 10px 14px;
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+}
+
+.user-folder-header:hover {
+    background: var(--surface-hover);
+}
+
+.user-folder-items {
+    padding-left: 10px;
+    margin-bottom: 10px;
+}
+
 /* --- IMAP / status text --- */
 
 #imap-status {
@@ -574,4 +593,33 @@ input[type="file"]:hover {
 
 ::-webkit-scrollbar-thumb:hover {
     background: var(--accent);
+}
+
+.user-folder-header {
+    cursor: pointer;
+    padding: 10px 14px;
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.all-scans-shell {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+}
+
+.all-scans-left {
+    flex: 2;
+    min-width: 0;
+}
+
+.all-scans-right {
+    flex: 1;
+    min-width: 280px;
+    position: sticky;
+    top: 96px;
 }

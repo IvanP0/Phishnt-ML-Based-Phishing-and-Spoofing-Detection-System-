@@ -84,44 +84,58 @@
                     <p id="imap-status"></p>
                 </div>
  
-                <!-- PAGE: Email Scanner -->
                 <section id="page-email-scanner" class="page">
-                <div class="card" id="account-settings-card">
-                    <h2>Account Settings</h2>
-                        <select id="settings-question-select">
-                            <option value="">-- Select a security question --</option>
-                            <option value="What was your first pet's name?">What was your first pet's name?</option>
-                            <option value="What city were you born in?">What city were you born in?</option>
-                            <option value="What was your childhood nickname?">What was your childhood nickname?</option>
-                            <option value="What is your mother's maiden name?">What is your mother's maiden name?</option>
-                        </select>
-                        <input id="settings-answer-input" placeholder="Your answer">
-                        <button id="settings-save-btn">Save Security Question</button>
-                        <p id="settings-status"></p>
-                    </div>
- 
-                    <div class="card">
-                        <h2>Risk Distribution</h2>
-                        <canvas id="risk-chart"></canvas>
-                    </div>
- 
-                    <div class="card">
-                        <h2>Upload Email</h2>
-                        <input type="file" id="file-input" accept=".eml,.txt">
-                        <div class="divider">or paste below</div>
-                        <textarea id="text-input" placeholder="Paste email content here (From:, Subject:, body, etc.)"></textarea>
-                        <button id="analyze-btn">Analyze</button>
-                        <div id="result"></div>
-                    </div>
- 
-                    <div class="card scan-layout">
-                        <div class="scan-sidebar">
-                            <h2 id="history-title">Scan History</h2>
-                            <div id="scan-list"></div>
+                    <div class="all-scans-shell">
+
+                        <!-- LEFT -->
+                        <div class="all-scans-left">
+                            <div class="card" id="account-settings-card">
+                                <h2>Account Settings</h2>
+                                <select id="settings-question-select">
+                                    <option value="">-- Select a security question --</option>
+                                    <option value="What was your first pet's name?">What was your first pet's name?</option>
+                                    <option value="What city were you born in?">What city were you born in?</option>
+                                    <option value="What was your childhood nickname?">What was your childhood nickname?</option>
+                                    <option value="What is your mother's maiden name?">What is your mother's maiden name?</option>
+                                </select>
+                                <input id="settings-answer-input" placeholder="Your answer">
+                                <button id="settings-save-btn">Save Security Question</button>
+                                <p id="settings-status"></p>
+                            </div>
+
+                            <div class="card">
+                                <h2>Upload Email</h2>
+                                <input type="file" id="file-input" accept=".eml,.txt">
+                                <div class="divider">or paste below</div>
+                                <textarea id="text-input" placeholder="Paste email content here (From:, Subject:, body, etc.)"></textarea>
+                                <button id="analyze-btn">Analyze</button>
+                                <div id="result"></div>
+                            </div>
+
+                            <div class="card scan-layout">
+                                <div class="scan-sidebar">
+                                    <h2 id="history-title">Scan History</h2>
+                                    <button id="clear-filter-btn" class="secondary" style="margin-bottom:10px; display:none;">← Back to Recent</button>
+                                    <div id="scan-list"></div>
+                                </div>
+                                <div class="scan-detail" id="scan-detail">
+                                    <p class="empty-state">Select a scan to see details</p>
+                                </div>
+                            </div>
                         </div>
-                        <div class="scan-detail" id="scan-detail">
-                            <p class="empty-state">Select a scan to see details</p>
+
+                        <!-- RIGHT -->
+                        <div class="all-scans-right">
+                            <div class="card">
+                                <h2>Risk Distribution</h2>
+                                <canvas id="risk-chart"></canvas>
+                            </div>
+                            <div class="card">
+                                <h2>Scans Over Time</h2>
+                                <canvas id="time-chart"></canvas>
+                            </div>
                         </div>
+
                     </div>
                 </section>
  
@@ -135,39 +149,65 @@
                     </div>
                 </section>
  
-            <!-- PAGE: About Us -->
-            <section id="page-about" class="page" style="display:none;">
-                <div class="card">
-                    <h2>About This Project</h2>
-                    <h3>PhishGuard — Phishing Detection & Threat Intelligence Platform</h3>
-                    <p style="color: var(--text-muted); line-height: 1.7; font-size: 0.92rem;">
-                        A machine learning–based email phishing detection system combining
-                        NLP feature engineering (TF-IDF, N-grams, lexicon scoring, link entropy),
-                        an ensemble classifier (Logistic Regression, Naive Bayes, Random Forest),
-                        live threat intelligence via VirusTotal, homograph/IDN spoofing detection,
-                        and a sandboxed deep-scan module for behavioral URL analysis.
-                    </p>
-                    <p style="color: var(--text-faint); font-size: 0.85rem; margin-top: 16px;">
-                        Built as part of BN304 — Industry Based Project, Melbourne Institute of Technology.
-                    </p>
-                </div>
-            </section>
+                <!-- PAGE: About Us -->
+                <section id="page-about" class="page" style="display:none;">
+                    <div class="card">
+                        <h2>About This Project</h2>
+                        <h3>PhishGuard — Phishing Detection & Threat Intelligence Platform</h3>
+                        <p style="color: var(--text-muted); line-height: 1.7; font-size: 0.92rem;">
+                            A machine learning–based email phishing detection system combining
+                            NLP feature engineering (TF-IDF, N-grams, lexicon scoring, link entropy),
+                            an ensemble classifier (Logistic Regression, Naive Bayes, Random Forest),
+                            live threat intelligence via VirusTotal, homograph/IDN spoofing detection,
+                            and a sandboxed deep-scan module for behavioral URL analysis.
+                        </p>
+                        <p style="color: var(--text-faint); font-size: 0.85rem; margin-top: 16px;">
+                            Built as part of BN304 — Industry Based Project, Melbourne Institute of Technology.
+                        </p>
+                    </div>
+                </section>
 
-            <!-- PAGE: All Scans -->
-            <section id="page-all-scans" class="page" style="display:none;">
-                <div class="card">
-                    <h2>All Scan History</h2>
-                    <div id="all-scans-list"></div>
-                </div>
-                <div class="card" id="all-scans-detail-card" style="display:none;">
-                    <div class="scan-detail" id="all-scans-detail"></div>
-                </div>
-            </section>
-            
+                <!-- PAGE: All Scans -->
+                <section id="page-all-scans" class="page" style="display:none;">
+                    <div class="all-scans-shell">
+
+                        <!-- LEFT: scan browsing (list + detail) -->
+                        <div class="all-scans-left">
+                            <div class="card scan-layout">
+                                <div class="scan-sidebar">
+                                    <h2>All Scan History</h2>
+                                    <input id="user-id-filter" placeholder="Filter by username">
+                                    <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                                        <input id="date-from" type="date">
+                                        <input id="date-to" type="date">
+                                    </div>
+                                    <div id="all-scans-list"></div>
+                                </div>
+                                <div class="scan-detail" id="all-scans-detail">
+                                    <p class="empty-state">Select a scan to see details</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- RIGHT: charts and stats -->
+                        <div class="all-scans-right">
+                            <div class="card" id="user-scoped-chart-card" style="display:none;">
+                                <h2 id="user-scoped-chart-title">User Scan Trend</h2>
+                                <canvas id="user-scoped-chart"></canvas>
+                            </div>
+                            <div class="card">
+                                <h2>Scans Over Time</h2>
+                                <canvas id="admin-time-chart"></canvas>
+                            </div>
+                        </div>
+
+                    </div>
+                </section>
+
             </div>
         </div>
     </div>
- 
+
     <script src="app.js"></script>
 </body>
 </html>
