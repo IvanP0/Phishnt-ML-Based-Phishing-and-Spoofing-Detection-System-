@@ -1,0 +1,27 @@
+{
+    "manifest_version": 3,
+    "name": "Phishn't - Phishing Detector",
+    "version": "1.0",
+    "description": "Scans the currently open Gmail email for phishing risk using your PhishGuard account.",
+    "permissions": [
+        "activeTab",
+        "scripting",
+        "storage"
+    ],
+    "host_permissions": [
+        "https://mail.google.com/*"
+    ],
+    "action": {
+        "default_popup": "popup.html"
+    },
+    "content_scripts": [
+        {
+            "matches": [
+                "https://mail.google.com/*"
+            ],
+            "js": [
+                "content.js"
+            ]
+        }
+    ]
+}

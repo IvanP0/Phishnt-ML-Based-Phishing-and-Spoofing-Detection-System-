@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    body { width: 320px; font-family: sans-serif; padding: 14px; background: #0a0c12; color: #eef0f6; }
+    input { width: 100%; padding: 8px; margin-bottom: 8px; background: #12151f; border: 1px solid #232838; color: white; border-radius: 6px; box-sizing: border-box; }
+    button { width: 100%; padding: 8px; background: #5b7cfa; color: white; border: none; border-radius: 6px; cursor: pointer; margin-bottom: 6px; }
+    #status { font-size: 12px; margin-top: 8px; color: #8b93ab; }
+    #result { margin-top: 12px; font-size: 13px; display: none; }
+    .risk-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .risk-low { background: rgba(52,211,153,0.15); color: #34d399; }
+    .risk-medium { background: rgba(251,191,36,0.15); color: #fbbf24; }
+    .risk-high { background: rgba(251,146,60,0.15); color: #fb923c; }
+    .risk-critical { background: rgba(248,83,107,0.15); color: #f8536b; }
+    .chip { display: inline-block; background: rgba(91,124,250,0.14); color: #7b98ff; padding: 2px 8px; border-radius: 999px; font-size: 11px; margin: 2px 3px 0 0; }
+    a.view-link { color: #7b98ff; font-size: 12px; display: block; margin-top: 8px; text-align: center; }
+    #logout-btn { background: transparent; border: 1px solid #232838; font-size: 11px; padding: 4px; }
+  </style>
+</head>
+<body>
+  <h3>Phishn't</h3>
+  <div id="login-view">
+    <input id="username" placeholder="Username">
+    <input id="password" type="password" placeholder="Password">
+    <button id="login-btn">Login</button>
+    <p style="font-size:11px; color:#565d75;">No account? Register at your dashboard first.</p>
+  </div>
+  <div id="scan-view" style="display:none;">
+    <button id="scan-btn">Scan This Email</button>
+    <div id="status"></div>
+    <div id="result"></div>
+    <button id="logout-btn">Log Out</button>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
