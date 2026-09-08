@@ -6,6 +6,37 @@ const API_URL = USE_LOCAL
 let currentUser = null;
 let riskChartInstance = null;
 
+window.addEventListener("DOMContentLoaded", async () => {
+    const saved = localStorage.getItem("currentUser");
+    if (saved) {
+        currentUser = JSON.parse(saved);
+        document.getElementById("auth-section").style.display = "none";
+        document.getElementById("app-section").style.display = "block";
+
+        await applyMfaStatusUI(currentUser.username);
+
+        if (currentUser.role !== "admin") {
+            document.getElementById("user-id-filter").style.display = "none";
+            document.getElementById("admin-time-chart").closest(".card").style.display = "none";
+            document.getElementById("user-scoped-chart-card").style.display = "none";
+            document.getElementById("audit-log-nav").style.display = "none";
+        }
+
+        loadHistory();
+    }
+});
+
+async function applyMfaStatusUI(username) {
+    const statusCheck = await fetch(`${API_URL}/mfa-status/${username}`);
+    const statusData = await statusCheck.json();
+
+    if (statusData.mfa_enabled) {
+        document.getElementById("mfa-card").style.display = "none";
+    } else {
+        document.getElementById("mfa-card").style.display = "block";
+        document.getElementById("mfa-prompt-banner").style.display = "block";
+    }
+}
 
 function renderAdminTimeChart(scans) {
     // same logic as renderTimeChart, just targeting "admin-time-chart"
@@ -61,6 +92,9 @@ document.querySelectorAll(".nav-item").forEach(btn => {
         if (btn.dataset.page === "page-all-scans") {
             renderAllScans();
             renderAdminTimeChart(window.allScans);
+        }
+        if (btn.dataset.page === "page-audit-log") {
+            renderAuditLog();
         }
     });
 });
@@ -127,7 +161,7 @@ function renderAllScans() {
         toDate.setHours(23, 59, 59, 999); // include the whole "to" day
         scans = scans.filter(s => s.received_at && new Date(s.received_at) <= toDate);
     }
-    
+
     if (filterValue) {
         scans = scans.filter(s => s.subject.toLowerCase().includes(filterValue));
     }
@@ -468,26 +502,48 @@ document.getElementById("manual-scan-btn").addEventListener("click", async () =>
 document.getElementById("login-btn").addEventListener("click", async () => {
     const username = document.getElementById("username").value;
     const password = document.getElementById("password").value;
+    const mfaCode = document.getElementById("mfa-code-input").value;
+    const mfaCodeField = document.getElementById("mfa-code-input");
 
-    const response = await fetch(`${API_URL}/login`, {
+    // if MFA field isn't shown yet, check whether this user needs it first
+    if (mfaCodeField.style.display === "none") {
+        const statusCheck = await fetch(`${API_URL}/mfa-status/${username}`);
+        const statusData = await statusCheck.json();
+
+        if (statusData.mfa_enabled) {
+            mfaCodeField.style.display = "block";
+            document.getElementById("auth-error").innerText = "Enter your MFA code to continue.";
+            return; // stop here, wait for them to type the code and click Login again
+        }
+    }
+
+    const endpoint = mfaCode ? "/login-mfa" : "/login";
+    const body = mfaCode
+        ? { username, password, code: mfaCode }
+        : { username, password };
+
+    const response = await fetch(`${API_URL}${endpoint}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username, password: password })
+        body: JSON.stringify(body)
     });
 
     if (!response.ok) {
-        document.getElementById("auth-error").innerText = "Login failed. Check your credentials.";
+        document.getElementById("auth-error").innerText = "Login failed. Check your credentials or code.";
         return;
     }
 
     currentUser = await response.json();
-    currentUser.username = username;  // store username too, needed for the check below
-
+    currentUser.username = username;
+    localStorage.setItem("currentUser", JSON.stringify(currentUser));
 
     document.getElementById("auth-section").style.display = "none";
     document.getElementById("app-section").style.display = "block";
 
-    // Check if this user already has a security question set
+    // if this user does NOT have MFA set up, prompt them to enable it
+
+    await applyMfaStatusUI(username);
+
     const questionCheck = await fetch(`${API_URL}/security-question/${username}`);
     const settingsCard = document.getElementById("account-settings-card");
     settingsCard.style.display = questionCheck.ok ? "none" : "block";
@@ -625,10 +681,24 @@ async function showDetail(scan) {
         <h3>Top Contributing Terms</h3>
         <p>${termChips || "None found"}</p>
         <button id="deep-scan-btn">Deep Scan Link</button>
+        <button id="delete-scan-btn" style="background: var(--critical); margin-top:10px;">Delete Scan</button>
         <div id="deep-scan-result"></div>
     `;
     document.getElementById("scan-detail").scrollIntoView({ behavior: "smooth", block: "start" });
     document.getElementById("deep-scan-btn").addEventListener("click", () => runDeepScan(scan.id));
+
+    document.getElementById("delete-scan-btn").addEventListener("click", async () => {
+        if (!confirm("Delete this scan permanently?")) return;
+
+        const response = await fetch(`${API_URL}/scans/${scan.id}?user_id=${currentUser.id}`, {
+            method: "DELETE"
+        });
+
+        if (response.ok) {
+            loadHistory();
+            document.getElementById("scan-detail").innerHTML = '<p class="empty-state">Select a scan to see details</p>';
+        }
+    });
 }
 
 
@@ -680,6 +750,7 @@ function renderDeepScanResult(result) {
 
 
 document.getElementById("signout-btn").addEventListener("click", () => {
+    localStorage.removeItem("currentUser");
     currentUser = null;
     document.getElementById("app-section").style.display = "none";
     document.getElementById("auth-section").style.display = "block";
@@ -828,3 +899,102 @@ function filterScanListByTier(tier) {
         loadHistory(); // resets back to normal 5-recent view + title
     });
 }
+
+document.getElementById("mfa-setup-btn").addEventListener("click", async () => {
+    const response = await fetch(`${API_URL}/mfa/setup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: currentUser.id, username: currentUser.username })
+    });
+
+    const data = await response.json();
+    document.getElementById("mfa-qr-img").src = `data:image/png;base64,${data.qr_code}`;
+    document.getElementById("mfa-qr-display").style.display = "block";
+});
+
+document.getElementById("mfa-verify-btn").addEventListener("click", async () => {
+    const code = document.getElementById("mfa-verify-code").value;
+
+    const response = await fetch(`${API_URL}/mfa/verify-setup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: currentUser.id, code })
+    });
+
+    const status = document.getElementById("mfa-status");
+    if (!response.ok) {
+        status.innerText = "Invalid code, try again.";
+        return;
+    }
+    status.innerText = "MFA enabled!";
+    document.getElementById("mfa-qr-display").style.display = "none";
+});
+
+
+document.getElementById("delete-account-btn").addEventListener("click", async () => {
+    const statusCheck = await fetch(`${API_URL}/mfa-status/${currentUser.username}`);
+    const statusData = await statusCheck.json();
+
+    if (statusData.mfa_enabled) {
+        const code = prompt("Enter your MFA code to confirm account deletion:");
+        if (!code) return;
+
+        const verifyResponse = await fetch(`${API_URL}/mfa/verify-code`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ user_id: currentUser.id, code })
+        });
+
+        if (!verifyResponse.ok) {
+            alert("Invalid MFA code. Account not deleted.");
+            return;
+        }
+    } else {
+        if (!confirm("This will permanently delete your account. Are you sure?")) return;
+    }
+
+    await fetch(`${API_URL}/account/${currentUser.id}`, { method: "DELETE" });
+    localStorage.removeItem("currentUser");
+    location.reload();
+});
+
+let allAuditLogs = [];
+
+async function renderAuditLog() {
+    const response = await fetch(`${API_URL}/audit-log`);
+    allAuditLogs = await response.json();
+    filterAuditLog();
+}
+
+function filterAuditLog() {
+    const usernameFilter = document.getElementById("audit-username-filter").value.trim().toLowerCase();
+    const actionFilter = document.getElementById("audit-action-filter").value;
+
+    let logs = allAuditLogs;
+
+    if (usernameFilter) {
+        logs = logs.filter(l => l.username && l.username.toLowerCase().includes(usernameFilter));
+    }
+    if (actionFilter === "login") {
+        logs = logs.filter(l => l.action.startsWith("login:"));
+    } else if (actionFilter) {
+        logs = logs.filter(l => l.action === actionFilter);
+    }
+
+    const list = document.getElementById("audit-log-list");
+    list.innerHTML = "";
+
+    logs.forEach(entry => {
+        const item = document.createElement("div");
+        item.className = "scan-item";
+        item.innerHTML = `
+            <strong>User:</strong> ${entry.username || "Unknown"}<br>
+            <strong>Action:</strong> ${entry.action}<br>
+            <strong>Timestamp:</strong> ${formatScanTime(entry.timestamp)}
+        `;
+        list.appendChild(item);
+    });
+}
+
+document.getElementById("audit-username-filter").addEventListener("input", filterAuditLog);
+document.getElementById("audit-action-filter").addEventListener("change", filterAuditLog);

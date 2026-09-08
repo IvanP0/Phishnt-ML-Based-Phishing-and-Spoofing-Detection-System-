@@ -1,10 +1,8 @@
-
 import sqlite3
 import json
 import os
-from src.dashboard.auth import hash_password, verify_password
 from datetime import datetime
-import bcrypt
+from src.dashboard.auth import hash_password, verify_password
 
 DB_PATH = "data/processed/phishing_platform.db"
 
@@ -39,7 +37,7 @@ def init_db():
         );
         CREATE TABLE IF NOT EXISTS action_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            email_id INTEGER, action TEXT, timestamp TEXT
+            email_id INTEGER, user_id INTEGER, action TEXT, timestamp TEXT
         );
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -48,7 +46,9 @@ def init_db():
             role TEXT DEFAULT 'user',
             created_at TEXT,
             security_question TEXT,
-            security_answer_hash TEXT
+            security_answer_hash TEXT,
+            totp_secret TEXT,
+            mfa_enabled INTEGER DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS explanations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,7 +74,7 @@ def save_email(user_id, sender, subject, body, received_at, links) -> int:
     cur = conn.cursor()
     cur.execute(
         "INSERT INTO emails (user_id, sender, subject, body, received_at, links) VALUES (?, ?, ?, ?, ?, ?)",
-        (user_id, sender, subject, body, received_at, json.dumps(links))
+        (user_id, sender, subject, body, received_at, json.dumps(links)),
     )
     email_id = cur.lastrowid
     conn.commit()
@@ -83,14 +83,19 @@ def save_email(user_id, sender, subject, body, received_at, links) -> int:
 
 
 def save_features(email_id, composite_vector, reputation_score) -> None:
-    feature_json = json.dumps({
-        "vector": composite_vector.toarray().tolist(),
-        "shape": list(composite_vector.shape),
-        "reputation_score": reputation_score
-    })
+    feature_json = json.dumps(
+        {
+            "vector": composite_vector.toarray().tolist(),
+            "shape": list(composite_vector.shape),
+            "reputation_score": reputation_score,
+        }
+    )
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("INSERT INTO features (email_id, feature_json) VALUES (?, ?)", (email_id, feature_json))
+    cur.execute(
+        "INSERT INTO features (email_id, feature_json) VALUES (?, ?)",
+        (email_id, feature_json),
+    )
     conn.commit()
     conn.close()
 
@@ -98,45 +103,25 @@ def save_features(email_id, composite_vector, reputation_score) -> None:
 def save_result(email_id, probability, risk_tier) -> None:
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("INSERT INTO results (email_id, probability, risk_tier) VALUES (?, ?, ?)",
-                (email_id, probability, risk_tier))
+    cur.execute(
+        "INSERT INTO results (email_id, probability, risk_tier) VALUES (?, ?, ?)",
+        (email_id, probability, risk_tier),
+    )
     conn.commit()
     conn.close()
 
 
-def log_action(email_id, action, timestamp) -> None:
+def log_action(
+    action: str, timestamp: str, email_id: int = None, user_id: int = None
+) -> None:
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("INSERT INTO action_log (email_id, action, timestamp) VALUES (?, ?, ?)",
-                (email_id, action, timestamp))
+    cur.execute(
+        "INSERT INTO action_log (email_id, user_id, action, timestamp) VALUES (?, ?, ?, ?)",
+        (email_id, user_id, action, timestamp),
+    )
     conn.commit()
     conn.close()
-
-
-def get_all_scans(user_id: int, role: str = "user") -> list[dict]:
-    conn = get_connection()
-    cur = conn.cursor()
-
-    if role == "admin":
-        cur.execute("""
-            SELECT emails.id, emails.sender, emails.subject, emails.received_at,
-                   results.probability, results.risk_tier
-            FROM emails JOIN results ON emails.id = results.email_id
-            ORDER BY emails.id DESC
-        """)
-    else:
-        cur.execute("""
-            SELECT emails.id, emails.sender, emails.subject, emails.received_at,
-                   results.probability, results.risk_tier
-            FROM emails JOIN results ON emails.id = results.email_id
-            WHERE emails.user_id = ?
-            ORDER BY emails.id DESC
-        """, (user_id,))
-
-    rows = cur.fetchall()
-    conn.close()
-    return [{"id": r[0], "sender": r[1], "subject": r[2], "received_at": r[3],
-              "probability": r[4], "risk_tier": r[5]} for r in rows]
 
 
 def clear_scan_history() -> None:
@@ -156,11 +141,12 @@ def email_exists(user_id: int, sender: str, subject: str, body: str) -> int | No
     cur = conn.cursor()
     cur.execute(
         "SELECT id FROM emails WHERE user_id = ? AND sender = ? AND subject = ? AND body = ?",
-        (user_id, sender, subject, body)
+        (user_id, sender, subject, body),
     )
     row = cur.fetchone()
     conn.close()
     return row[0] if row else None
+
 
 def get_result_by_email_id(email_id: int) -> dict | None:
     """
@@ -169,12 +155,15 @@ def get_result_by_email_id(email_id: int) -> dict | None:
     """
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("""
+    cur.execute(
+        """
         SELECT emails.sender, emails.subject, results.probability, results.risk_tier
         FROM emails
         JOIN results ON emails.id = results.email_id
         WHERE emails.id = ?
-    """, (email_id,))
+    """,
+        (email_id,),
+    )
     row = cur.fetchone()
     conn.close()
 
@@ -185,17 +174,21 @@ def get_result_by_email_id(email_id: int) -> dict | None:
         "sender": row[0],
         "subject": row[1],
         "probability": row[2],
-        "risk_tier": row[3]
+        "risk_tier": row[3],
     }
+
 
 def create_user(username: str, password: str) -> int:
     with get_connection() as conn:
         cur = conn.cursor()
-        cur.execute("""
+        cur.execute(
+            """
             SELECT users.username
             FROM users 
             WHERE users.username = ?
-        """, (username,))
+        """,
+            (username,),
+        )
 
         row = cur.fetchone()
 
@@ -203,11 +196,13 @@ def create_user(username: str, password: str) -> int:
             return None
 
         hashed = hash_password(password)
-        cur.execute("INSERT INTO users (username, password_hash) VALUES (?, ?)",
-                        (username, hashed))
-        
+        cur.execute(
+            "INSERT INTO users (username, password_hash) VALUES (?, ?)",
+            (username, hashed),
+        )
+
         user_id = cur.lastrowid
-        
+
     conn.close()
     return user_id
 
@@ -217,11 +212,14 @@ def authenticate_user(username: str, password: str) -> dict | None:
     conn = get_connection()
     cur = conn.cursor()
 
-    cur.execute("""
+    cur.execute(
+        """
         SELECT users.id, users.password_hash, users.role
         FROM users
         WHERE users.username = ?
-    """,(username,))
+    """,
+        (username,),
+    )
 
     row = cur.fetchone()
     conn.close()
@@ -236,13 +234,13 @@ def authenticate_user(username: str, password: str) -> dict | None:
     else:
         return None
 
-    
+
 def save_explanation(email_id: int, matched_keywords: list, top_terms: list) -> None:
     conn = get_connection()
     cur = conn.cursor()
     cur.execute(
         "INSERT INTO explanations (email_id, matched_keywords, top_terms) VALUES (?, ?, ?)",
-        (email_id, json.dumps(matched_keywords), json.dumps(top_terms))
+        (email_id, json.dumps(matched_keywords), json.dumps(top_terms)),
     )
     conn.commit()
     conn.close()
@@ -252,17 +250,17 @@ def get_explanation(email_id: int) -> dict | None:
 
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("SELECT matched_keywords, top_terms FROM explanations WHERE email_id = ?", (email_id,))
+    cur.execute(
+        "SELECT matched_keywords, top_terms FROM explanations WHERE email_id = ?",
+        (email_id,),
+    )
     row = cur.fetchone()
     conn.close()
 
     if not row:
         return None
 
-    return {
-        "matched_keywords": json.loads(row[0]),
-        "top_terms": json.loads(row[1])
-    }
+    return {"matched_keywords": json.loads(row[0]), "top_terms": json.loads(row[1])}
 
 
 def save_deep_scan(email_id: int, result: dict) -> None:
@@ -271,11 +269,10 @@ def save_deep_scan(email_id: int, result: dict) -> None:
     cur = conn.cursor()
     cur.execute(
         "INSERT INTO deep_scans (email_id, result_json, created_at) VALUES (?, ?, ?)",
-        (email_id, json.dumps(result), datetime.now().isoformat())
+        (email_id, json.dumps(result), datetime.now().isoformat()),
     )
     conn.commit()
     conn.close()
-
 
 
 def get_deep_scan(email_id: int) -> dict | None:
@@ -291,6 +288,7 @@ def get_deep_scan(email_id: int) -> dict | None:
 
     return json.loads(row[0])
 
+
 def get_email_links(email_id: int) -> list[str]:
 
     conn = get_connection()
@@ -304,13 +302,14 @@ def get_email_links(email_id: int) -> list[str]:
 
     return json.loads(row[0])
 
+
 def set_security_question(user_id: int, question: str, answer: str) -> None:
 
     conn = get_connection()
     cur = conn.cursor()
     cur.execute(
         "UPDATE users SET security_question = ?, security_answer_hash = ? WHERE id = ?",
-        (question, hash_password(answer), user_id)
+        (question, hash_password(answer), user_id),
     )
     conn.commit()
     conn.close()
@@ -320,8 +319,7 @@ def verify_security_answer(username: str, answer: str) -> int | None:
     conn = get_connection()
     cur = conn.cursor()
     cur.execute(
-        "SELECT security_answer_hash, id FROM users WHERE username = ?",
-        (username,)
+        "SELECT security_answer_hash, id FROM users WHERE username = ?", (username,)
     )
     row = cur.fetchone()
     conn.close()
@@ -329,12 +327,13 @@ def verify_security_answer(username: str, answer: str) -> int | None:
     if not row:
         return None
 
-    hashed, user_id = row  
+    hashed, user_id = row
     if verify_password(answer, hashed):
         return user_id
-    
+
     else:
         return None
+
 
 def update_password(user_id: int, new_password: str) -> None:
 
@@ -342,10 +341,11 @@ def update_password(user_id: int, new_password: str) -> None:
     cur = conn.cursor()
     cur.execute(
         "UPDATE users SET password_hash = ? WHERE id = ?",
-        (hash_password(new_password), user_id)
+        (hash_password(new_password), user_id),
     )
     conn.commit()
     conn.close()
+
 
 def get_security_question(username: str) -> str | None:
     """
@@ -363,6 +363,7 @@ def get_security_question(username: str) -> str | None:
 
     return row[0]
 
+
 def get_all_scans(user_id: int, role: str = "user") -> list[dict]:
     conn = get_connection()
     cur = conn.cursor()
@@ -378,21 +379,194 @@ def get_all_scans(user_id: int, role: str = "user") -> list[dict]:
         """)
         rows = cur.fetchall()
         conn.close()
-        return [{"id": r[0], "user_id": r[1], "username": r[2], "sender": r[3], "subject": r[4],
-                "received_at": r[5], "probability": r[6], "risk_tier": r[7]} for r in rows]
+        return [
+            {
+                "id": r[0],
+                "user_id": r[1],
+                "username": r[2],
+                "sender": r[3],
+                "subject": r[4],
+                "received_at": r[5],
+                "probability": r[6],
+                "risk_tier": r[7],
+            }
+            for r in rows
+        ]
     else:
-        cur.execute("""
+        cur.execute(
+            """
             SELECT emails.id, emails.sender, emails.subject, emails.received_at,
                    results.probability, results.risk_tier
             FROM emails JOIN results ON emails.id = results.email_id
             WHERE emails.user_id = ?
             ORDER BY emails.id DESC
-        """, (user_id,))
+        """,
+            (user_id,),
+        )
         rows = cur.fetchall()
         conn.close()
-        return [{"id": r[0], "sender": r[1], "subject": r[2], "received_at": r[3],
-                  "probability": r[4], "risk_tier": r[5]} for r in rows]
+        return [
+            {
+                "id": r[0],
+                "sender": r[1],
+                "subject": r[2],
+                "received_at": r[3],
+                "probability": r[4],
+                "risk_tier": r[5],
+            }
+            for r in rows
+        ]
 
 
-if __name__ == "__main__":
-    init_db()
+def set_totp_secret(user_id: int, secret: str) -> None:
+    """
+    Stores a user's TOTP secret. Called during MFA setup, before
+    it's confirmed/enabled.
+    """
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute("UPDATE users SET totp_secret = ? WHERE id = ?", (secret, user_id))
+    conn.commit()
+    conn.close()
+
+
+def enable_mfa(user_id: int) -> None:
+    """
+    Marks MFA as enabled for a user, after they've successfully
+    verified their first code during setup.
+    """
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute("UPDATE users SET mfa_enabled = ? WHERE id = ?", (1, user_id))
+
+    conn.commit()
+    conn.close()
+
+
+def get_totp_secret(user_id: int) -> str | None:
+    """
+    Fetches a user's stored TOTP secret, needed to verify codes
+    during login.
+    """
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute("SELECT totp_secret FROM users WHERE id = ?", (user_id,))
+
+    rows = cur.fetchone()
+    conn.close()
+
+    if not rows:
+        return None
+
+    return rows[0]
+
+
+def is_mfa_enabled(user_id: int) -> bool:
+    """
+    Checks whether a user has MFA turned on.
+    """
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute("SELECT mfa_enabled FROM users WHERE id = ?", (user_id,))
+
+    row = cur.fetchone()
+    conn.close()
+
+    if not row:
+        return False
+    return bool(row[0])
+
+
+def check_mfa(username: str) -> dict:
+    """
+    Checks whether a user has MFA enabled, looked up by username.
+    """
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT id FROM users WHERE username = ?", (username,))
+    row = cur.fetchone()
+    conn.close()
+
+    if not row:
+        return {"mfa_enabled": False}
+
+    return {"mfa_enabled": is_mfa_enabled(row[0])}
+
+
+def delete_scan(email_id: int, user_id: int) -> bool:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM results WHERE email_id = ?", (email_id,))
+    cur.execute("DELETE FROM features WHERE email_id = ?", (email_id,))
+    cur.execute("DELETE FROM explanations WHERE email_id = ?", (email_id,))
+    cur.execute("DELETE FROM deep_scans WHERE email_id = ?", (email_id,))
+    cur.execute("DELETE FROM emails WHERE id = ? AND user_id = ?", (email_id, user_id))
+    deleted = cur.rowcount > 0
+    conn.commit()
+    conn.close()
+    return deleted
+
+
+def delete_account(user_id: int) -> None:
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute("SELECT id FROM emails WHERE user_id = ?", (user_id,))
+    email_ids = [row[0] for row in cur.fetchall()]
+
+    for email_id in email_ids:
+        cur.execute("DELETE FROM results WHERE email_id = ?", (email_id,))
+        cur.execute("DELETE FROM features WHERE email_id = ?", (email_id,))
+        cur.execute("DELETE FROM explanations WHERE email_id = ?", (email_id,))
+        cur.execute("DELETE FROM deep_scans WHERE email_id = ?", (email_id,))
+
+    cur.execute("DELETE FROM emails WHERE user_id = ?", (user_id,))
+    cur.execute("DELETE FROM users WHERE id = ?", (user_id,))
+
+    conn.commit()
+    conn.close()
+
+
+def get_audit_log(
+    limit: int = 100, user_id: int = None, action: str = None
+) -> list[dict]:
+    conn = get_connection()
+    cur = conn.cursor()
+
+    query = """
+        SELECT action_log.email_id, action_log.action, action_log.timestamp,
+               action_log.user_id, users.username
+        FROM action_log
+        LEFT JOIN users ON action_log.user_id = users.id
+        WHERE 1=1
+    """
+    params = []
+
+    if user_id is not None:
+        query += " AND action_log.user_id = ?"
+        params.append(user_id)
+    if action is not None:
+        query += " AND action_log.action = ?"
+        params.append(action)
+
+    query += " ORDER BY action_log.id DESC LIMIT ?"
+    params.append(limit)
+
+    cur.execute(query, params)
+    rows = cur.fetchall()
+    conn.close()
+
+    return [
+        {
+            "email_id": r[0],
+            "action": r[1],
+            "timestamp": r[2],
+            "user_id": r[3],
+            "username": r[4],
+        }
+        for r in rows
+    ]

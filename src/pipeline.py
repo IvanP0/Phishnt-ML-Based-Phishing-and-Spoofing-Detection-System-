@@ -73,7 +73,7 @@ def run_pipeline_on_email(user_id: int, email: dict):
 
     save_result(email_id, probability, tier)
     save_explanation(email_id, explanation["matched_keywords"], explanation["top_terms"])
-    log_action(email_id, "pipeline_run", email["timestamp"])
+    log_action("pipeline_run", email["timestamp"], email_id, user_id)
 
 
     return {

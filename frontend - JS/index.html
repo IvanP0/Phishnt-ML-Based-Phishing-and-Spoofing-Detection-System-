@@ -13,7 +13,7 @@
             <h2>Login</h2>
             <input id="username" placeholder="Username">
             <input id="password" type="password" placeholder="Password">
- 
+
             <select id="security-question-select" style="display:none;">
                 <option value="">-- Select a security question --</option>
                 <option value="What was your first pet's name?">What was your first pet's name?</option>
@@ -22,15 +22,18 @@
                 <option value="What is your mother's maiden name?">What is your mother's maiden name?</option>
             </select>
             <input id="security-answer-input" placeholder="Your answer" style="display:none;">
- 
+
             <div class="auth-buttons">
                 <button id="login-btn">Login</button>
                 <button id="register-btn" class="secondary">Register</button>
             </div>
+
+            <input id="mfa-code-input" placeholder="MFA Code (if enabled)" style="display:none;">
+
             <p id="auth-error"></p>
- 
+
             <p id="forgot-password-link">Forgot password?</p>
- 
+
             <div id="reset-form" style="display:none;">
                 <input id="reset-username" placeholder="Username">
                 <button id="get-question-btn">Continue</button>
@@ -42,7 +45,6 @@
             </div>
         </div>
     </div>
- 
     <div id="app-section" style="display:none;">
  
         <!-- Top bar: brand left, utility actions right -->
@@ -50,6 +52,7 @@
             <h1>Phishn't - Phishing Detector</h1>
             <div class="header-actions">
                 <button id="imap-btn" class="secondary">Connect Mailbox</button>
+                <button id="delete-account-btn" style="background: var(--critical);">Delete Account</button>
                 <button id="signout-btn">Sign Out</button>
             </div>
         </div>
@@ -70,6 +73,9 @@
             <button class="nav-item" data-page="page-about">
                 <span class="nav-icon">ℹ️</span> About Us
             </button>
+            <button class="nav-item" data-page="page-audit-log" id="audit-log-nav">
+            <span class="nav-icon">📋</span> Audit Log
+            </button>
         </nav>
  
             <!-- Main content area -->
@@ -89,19 +95,33 @@
 
                         <!-- LEFT -->
                         <div class="all-scans-left">
-                            <div class="card" id="account-settings-card">
-                                <h2>Account Settings</h2>
-                                <select id="settings-question-select">
-                                    <option value="">-- Select a security question --</option>
-                                    <option value="What was your first pet's name?">What was your first pet's name?</option>
-                                    <option value="What city were you born in?">What city were you born in?</option>
-                                    <option value="What was your childhood nickname?">What was your childhood nickname?</option>
-                                    <option value="What is your mother's maiden name?">What is your mother's maiden name?</option>
-                                </select>
-                                <input id="settings-answer-input" placeholder="Your answer">
-                                <button id="settings-save-btn">Save Security Question</button>
-                                <p id="settings-status"></p>
+                        <div class="card" id="account-settings-card">
+                            <h2>Account Settings</h2>
+                            <select id="settings-question-select">
+                                <option value="">-- Select a security question --</option>
+                                <option value="What was your first pet's name?">What was your first pet's name?</option>
+                                <option value="What city were you born in?">What city were you born in?</option>
+                                <option value="What was your childhood nickname?">What was your childhood nickname?</option>
+                                <option value="What is your mother's maiden name?">What is your mother's maiden name?</option>
+                            </select>
+                            <input id="settings-answer-input" placeholder="Your answer">
+                            <button id="settings-save-btn">Save Security Question</button>
+                            <p id="settings-status"></p>
+                        </div>
+
+                        <div class="card" id="mfa-card">
+                            <div id="mfa-prompt-banner" style="display:none; border-color: var(--medium); margin-bottom:14px;">
+                                <p style="margin:0;">⚠️ Two-factor authentication is not enabled on your account.</p>
                             </div>
+                            <h2>Two-Factor Authentication</h2>
+                            <button id="mfa-setup-btn">Enable MFA</button>
+                            <div id="mfa-qr-display" style="display:none; margin-top:10px;">
+                                <img id="mfa-qr-img" style="max-width:200px; display:block; margin-bottom:10px;">
+                                <input id="mfa-verify-code" placeholder="Enter 6-digit code">
+                                <button id="mfa-verify-btn">Confirm</button>
+                            </div>
+                            <p id="mfa-status"></p>
+                        </div>
 
                             <div class="card">
                                 <h2>Upload Email</h2>
@@ -147,6 +167,19 @@
                         <button id="manual-scan-btn">🔍 Scan URL</button>
                         <div id="manual-scan-result"></div>
                     </div>
+                </section>
+
+                <section id="page-audit-log" class="page" style="display:none;">
+                <div class="card">
+                <h2>Audit Log</h2>
+                <input id="audit-username-filter" placeholder="Filter by username">
+                <select id="audit-action-filter">
+                    <option value="">All actions</option>
+                    <option value="pipeline_run">Pipeline Run</option>
+                    <option value="login">Login</option>
+                </select>
+                <div id="audit-log-list"></div>
+                </div>
                 </section>
  
                 <!-- PAGE: About Us -->
