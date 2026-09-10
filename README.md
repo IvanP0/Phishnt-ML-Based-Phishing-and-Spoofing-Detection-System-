@@ -1,6 +1,6 @@
 BN304 CYBER GUARD PHISHING DETECTION\
 
-Ivan Pogozhev --- Backend & Data Pipeline
+Ivan Pogozhev -- Backend & Data Pipeline
 
 Leads preprocessing and feature engineering.
 Develops and maintains the main processing pipeline.
