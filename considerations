@@ -1,0 +1,74 @@
+# PhishGuard / Phishn't — Future Work & Known Limitations
+
+## Architecture & Scaling
+
+**Database — SQLite vs. Postgres**
+Currently uses SQLite with WAL mode enabled for improved concurrent read/write handling. This was a deliberate scope decision: the original project plan specified a Postgres migration (Phase 1), but given the working, thoroughly-tested state of the SQLite-based system and actual expected load (a small number of test/demo users), migrating was deprioritized. A production deployment at meaningful scale would benefit from Postgres for proper concurrent-write handling, connection pooling, and multi-instance deployment support.
+
+**Scanner concurrency**
+No system-wide cap exists on simultaneous sandboxed scan containers. Rate limiting (`@limiter.limit`) controls request *frequency* per client, and per-container resource limits (`--memory=512m --cpus=1`) cap *individual* scan resource use — but nothing currently bounds *total concurrent* scanner instances across all users. Under sufficient simultaneous load, this could exhaust host resources. A production system would introduce a task queue (Celery + Redis, or similar) to bound total parallelism.
+
+**Docker socket exposure**
+The `api` container currently has direct access to the host's Docker socket (`/var/run/docker.sock`) to launch sandboxed scanner containers via `subprocess.run(["docker", "run", ...])`. This is a known privilege-escalation surface: socket access is effectively root-equivalent on the host. Mitigating architectures were considered:
+- **Preferred fix:** convert the scanner into an always-on HTTP service (Playwright logic behind a simple API) rather than launching per-scan containers, eliminating the socket dependency entirely — at the cost of losing per-scan container isolation.
+- **Alternative:** move socket access to a dedicated, narrowly-scoped worker service (via a job queue), removing it from the more exposed, internet-facing `api` container.
+- **Alternative:** introduce a Docker socket proxy (e.g., `docker-socket-proxy`) to whitelist only specific, safe Docker API operations, keeping the current architecture largely intact.
+
+User-supplied URLs are passed to `subprocess.run()` as list arguments (not shell-interpolated strings), which mitigates classic shell injection — but the broader socket exposure remains a documented, accepted tradeoff at current project scope.
+
+## Security
+
+**HTTPS / TLS mode**
+Cloudflare is configured in "Flexible" SSL mode: encrypted between visitor and Cloudflare, but plain HTTP between Cloudflare and the EC2 origin server. A more hardened deployment would use "Full (strict)" mode with a real certificate on the origin server (e.g., via Cloudflare Origin CA certificates), encrypting the full path end-to-end.
+
+**CSRF**
+The API uses explicit `user_id` parameters rather than cookie-based sessions, which avoids the primary CSRF attack vector by design (no ambient credential for an attacker to "ride"). A production system using cookie-based sessions would require explicit CSRF token protection.
+
+**Audit log completeness**
+Login events are logged with `user_id` stored directly on `action_log` (added via migration), enabling consistent filtering across both scan and authentication events. Some historical rows predating this migration lack proper timestamps or user attribution due to earlier schema versions and test data entered via pasted text without email headers.
+
+**Rate limiting scope**
+Rate limits are IP-based (via `slowapi`), which is standard but imperfect — shared IPs (NAT, corporate networks) share a limit pool, and determined attackers can rotate IPs. Acceptable for current scope; production hardening might add authenticated-user-based limits as a supplement.
+
+## Machine Learning
+
+**Model validation rigor**
+Current near-perfect classification accuracy on the CEAS_08 dataset is likely inflated by dataset stylistic distinctiveness rather than genuine generalization. Recommended follow-up work:
+- Proper k-fold cross-validation instead of a single train/test split
+- Testing against a genuinely different phishing dataset to assess real-world generalization
+- Confusion matrix analysis to identify where false positives/negatives concentrate
+- Feature importance analysis to distinguish genuinely predictive features from dataset artifacts
+
+**Trivial-input handling**
+Very short or empty email content can produce unreliable high-risk classifications. A minimum content-length guard in `run_pipeline_on_email()` would improve robustness for edge-case inputs.
+
+**Timestamp fallback for manually-pasted emails**
+Emails submitted via pasted text (rather than real `.eml` files or IMAP fetch) may lack a `Date:` header. The system now falls back to system time in this case, with the action log explicitly flagging entries as `manual_time` for transparency — but this is a heuristic, not a substitute for genuine email metadata.
+
+## Scanner Capabilities
+
+Current sandboxed analysis covers single-page behavioral checks (request counts, domain counts, suspicious file extensions, screenshot capture). Not currently implemented:
+- Multi-hop redirect chain following
+- JavaScript deobfuscation / obfuscated-script detection
+- Credential-harvesting form detection (fake login field identification)
+- Visual brand-similarity comparison against known legitimate sites
+- Timing-based evasion detection (malicious behavior delayed past scan window)
+
+## DevOps / Infrastructure
+
+**CI/CD validation**
+The GitHub Actions pipeline deploys on every push to `main` but performs no automated testing or validation before deployment — a consequence of the project having no test suite (out of scope given team resourcing across the eight-module system). The pipeline structure supports adding a gated test stage (`needs: test`) once test coverage exists.
+
+**docker-compose version bug**
+The EC2 host runs `docker-compose` v1.29.2 (legacy Python-based), which has a known bug (`KeyError: 'ContainerConfig'`) when recreating containers after an image rebuild. Worked around by running `docker-compose down` before `up` in both manual and CI/CD deployment flows. A cleaner long-term fix is migrating to the modern `docker compose` (Docker Compose V2, plugin-based) on the host.
+
+**Disk space margin**
+The EC2 instance's root volume (14GB) runs close to capacity given the combined footprint of ML models, NLTK data, and multiple Docker images (including Playwright/Chromium). Repeated rebuilds during development required manual `docker system prune`. A production deployment should provision a larger root volume (30GB+) to avoid this recurring constraint.
+
+## Frontend
+
+**Session persistence**
+Uses `localStorage` to persist login state across page reloads. This is a pragmatic choice given the project's non-cookie-based auth model, but `localStorage` is accessible to any JavaScript running on the page, which is a real (if commonly accepted) XSS-adjacent tradeoff versus httpOnly cookies.
+
+**Code organization**
+Recently refactored from a single `app.js` file into ES modules for maintainability. This required serving files over HTTP rather than `file://` (a browser security restriction on ES modules), which is naturally satisfied by the containerized deployment.
