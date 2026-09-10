@@ -1,0 +1,22 @@
+import { initMfaHandlers } from './mfa.js';
+import { initLoginHandler, initRegisterHandler, initForgotPasswordHandlers, initSignoutHandler } from './auth.js';
+import { initAnalyzeHandler, initImapHandler } from './history.js';
+import { initAllScansFilters } from './allScans.js';
+import { initAuditLogFilters } from './auditLog.js';
+import { initSettingsHandlers, initDeleteAccountHandler } from './settings.js';
+import { initManualScanHandler } from './deepscan.js';
+import { initNavigation } from './navigation.js';
+
+initLoginHandler();
+initRegisterHandler();
+initForgotPasswordHandlers();
+initSignoutHandler();
+initAnalyzeHandler();
+initImapHandler();
+initAllScansFilters();
+initAuditLogFilters();
+initSettingsHandlers();
+initDeleteAccountHandler();
+initManualScanHandler();
+initMfaHandlers();
+initNavigation();

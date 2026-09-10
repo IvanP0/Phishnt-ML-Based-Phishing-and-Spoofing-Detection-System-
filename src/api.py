@@ -179,7 +179,7 @@ def imap_fetch(request: Request, payload: ImapRequest, user_id: int):
 
     result_list = []
     for email in emails:
-        result = run_pipeline_on_email(user_id, email)
+        result = run_pipeline_on_email(user_id, email, source="imap")
         result_list.append(result)
 
     return {"fetched": len(emails), "results": result_list}

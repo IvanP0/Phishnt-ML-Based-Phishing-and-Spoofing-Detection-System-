@@ -8,7 +8,17 @@ from src.threat_intelligence.reputation_cache import get_reputation
 from src.threat_intelligence.virustotal_client import check_domain_reputation
 from src.classification.predict import classify_with_confidence
 from src.risk_scoring.tier_mapper import risk_tier
-from src.result_store.db import init_db, save_email, save_features, save_result, log_action, email_exists, get_result_by_email_id, save_explanation
+from datetime import datetime
+from src.result_store.db import (
+    init_db,
+    save_email,
+    save_features,
+    save_result,
+    log_action,
+    email_exists,
+    get_result_by_email_id,
+    save_explanation,
+)
 from src.feature_engineering.pipeline import explain_email
 
 init_db()
@@ -17,21 +27,24 @@ tfidf_vectorizer = joblib.load("data/models/tfidf_vectorizer.pkl")
 ngram_vectorizer = joblib.load("data/models/ngram_vectorizer.pkl")
 
 
-def run_pipeline(user_id:int, raw_bytes: bytes):
-    """
-parse he email for manual upload to the run_pipeline func
-    """
-    # Module 1 - Ingestion
+def run_pipeline(user_id: int, raw_bytes: bytes):
+    
     email = parse_eml_file(raw_bytes)
-    return run_pipeline_on_email(user_id, email)
+    return run_pipeline_on_email(user_id, email, source="upload")
 
 
-
-def run_pipeline_on_email(user_id: int, email: dict):
+def run_pipeline_on_email(user_id: int, email: dict, source: str = "upload"):
     if not is_valid_email(email):
         return {"error": "Invalid or empty email"}
 
-    existing_id = email_exists(user_id, email["sender"], email["subject"], email["body"])
+    used_fallback_time = False
+    if not email.get("timestamp"):
+        email["timestamp"] = datetime.now().isoformat()
+        used_fallback_time = True
+
+    existing_id = email_exists(
+        user_id, email["sender"], email["subject"], email["body"]
+    )
     if existing_id:
         previous_result = get_result_by_email_id(existing_id)
         previous_result["email_id"] = existing_id
@@ -41,11 +54,15 @@ def run_pipeline_on_email(user_id: int, email: dict):
     # Module 2 - Preprocessing
     processed = preprocessing(email)
 
- # Save the email now that we have its extracted links
- 
+    # Save the email now that we have its extracted links
+
     email_id = save_email(
-        user_id, email["sender"], email["subject"], email["body"],
-        email["timestamp"], processed["links"]
+        user_id,
+        email["sender"],
+        email["subject"],
+        email["body"],
+        email["timestamp"],
+        processed["links"],
     )
 
     # Module 4 - Threat Intelligence
@@ -63,7 +80,6 @@ def run_pipeline_on_email(user_id: int, email: dict):
     explanation = explain_email(processed, tfidf_vectorizer)
     save_features(email_id, composite_vector, reputation_score)
 
-
     # Module 5 - ML Classification
     result = classify_with_confidence(composite_vector)
     probability = float(result["probability"])
@@ -72,9 +88,15 @@ def run_pipeline_on_email(user_id: int, email: dict):
     tier = risk_tier(probability)
 
     save_result(email_id, probability, tier)
-    save_explanation(email_id, explanation["matched_keywords"], explanation["top_terms"])
-    log_action("pipeline_run", email["timestamp"], email_id, user_id)
+    save_explanation(
+        email_id, explanation["matched_keywords"], explanation["top_terms"]
+    )
 
+    action_label = f"pipeline_run:{source}"
+    if used_fallback_time:
+        action_label += ":manual_time"
+
+    log_action(action_label, email["timestamp"], email_id, user_id)
 
     return {
         "email_id": email_id,

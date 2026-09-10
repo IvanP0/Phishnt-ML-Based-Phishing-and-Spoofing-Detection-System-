@@ -172,11 +172,22 @@
                 <section id="page-audit-log" class="page" style="display:none;">
                 <div class="card">
                 <h2>Audit Log</h2>
-                <input id="audit-username-filter" placeholder="Filter by username">
+                    <input id="audit-username-filter" placeholder="Filter by username">
                 <select id="audit-action-filter">
                     <option value="">All actions</option>
                     <option value="pipeline_run">Pipeline Run</option>
                     <option value="login">Login</option>
+                </select>
+                <div style="display: flex; gap: 10px; margin: 10px 0;">
+                    <input id="audit-date-from" type="date">
+                    <input id="audit-date-to" type="date">
+                </div>
+                <select id="audit-tier-filter">
+                    <option value="">All risk tiers</option>
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Critical">Critical</option>
                 </select>
                 <div id="audit-log-list"></div>
                 </div>
@@ -241,6 +252,6 @@
         </div>
     </div>
 
-    <script src="app.js"></script>
+    <script type="module" src="js/main.js"></script>
 </body>
 </html>

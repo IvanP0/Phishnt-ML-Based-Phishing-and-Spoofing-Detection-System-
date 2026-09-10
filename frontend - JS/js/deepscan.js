@@ -1,0 +1,70 @@
+import { API_URL } from './config.js';
+import { state } from './state.js';
+
+export function renderDeepScanResult(result, resultDiv) {
+    if (result.error) {
+        resultDiv.innerHTML = `<p>Could not scan this URL: ${result.error}</p>`;
+        return;
+    }
+
+    if (!result.suspicious_flags) {
+        resultDiv.innerHTML = "<p>Deep scan failed or returned an unexpected result.</p>";
+        return;
+    }
+
+    const flagsHtml = result.suspicious_flags.length
+        ? result.suspicious_flags.map(f => `<p class="deep-scan-flag"> ${f}</p>`).join("")
+        : "<p>No suspicious behavior detected.</p>";
+
+    resultDiv.innerHTML = `
+        <h3>Deep Scan Result</h3>
+        ${flagsHtml}
+        <p><strong>Requests made:</strong> ${result.requests ? result.requests.length : result.request.length}</p>
+        <p><strong>Downloads:</strong> ${result.downloads.length ? result.downloads.join(", ") : "None"}</p>
+        <img src="data:image/png;base64,${result.screenshot}" style="max-width: 100%; border-radius: 8px; margin-top: 10px;">
+    `;
+}
+
+export async function runDeepScan(emailId) {
+    const resultDiv = document.getElementById("deep-scan-result");
+    resultDiv.innerHTML = "<p>Scanning... (this can take up to 30 seconds)</p>";
+
+    const response = await fetch(`${API_URL}/deep-scan/${emailId}`, { method: "POST" });
+
+    if (!response.ok) {
+        const error = await response.json();
+        resultDiv.innerHTML = `<p>Error: ${error.detail}</p>`;
+        return;
+    }
+
+    const result = await response.json();
+    renderDeepScanResult(result, resultDiv);
+}
+
+export function initManualScanHandler() {
+    document.getElementById("manual-scan-btn").addEventListener("click", async () => {
+        const url = document.getElementById("manual-url-input").value;
+        const resultDiv = document.getElementById("manual-scan-result");
+
+        if (!url.trim()) {
+            alert("Please enter a URL");
+            return;
+        }
+
+        resultDiv.innerHTML = "<p>Scanning... (this can take up to 30 seconds)</p>";
+
+        const response = await fetch(`${API_URL}/manual-deep-scan?user_id=${state.currentUser.id}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url })
+        });
+
+        if (!response.ok) {
+            resultDiv.innerHTML = "<p>Scan failed. Check the URL and try again.</p>";
+            return;
+        }
+
+        const result = await response.json();
+        renderDeepScanResult(result, resultDiv);
+    });
+}

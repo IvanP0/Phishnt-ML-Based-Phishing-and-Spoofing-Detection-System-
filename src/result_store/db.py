@@ -1,6 +1,5 @@
 import sqlite3
 import json
-import os
 from datetime import datetime
 from src.dashboard.auth import hash_password, verify_password
 
@@ -8,7 +7,9 @@ DB_PATH = "data/processed/phishing_platform.db"
 
 
 def get_connection():
-    return sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute("PRAGMA journal_mode=WAL;")
+    return conn
 
 
 def init_db():
@@ -532,16 +533,23 @@ def delete_account(user_id: int) -> None:
 
 
 def get_audit_log(
-    limit: int = 100, user_id: int = None, action: str = None
+    limit: int = 100,
+    user_id: int = None,
+    action: str = None,
+    date_from: str = None,
+    date_to: str = None,
+    min_score: float = None,
 ) -> list[dict]:
     conn = get_connection()
     cur = conn.cursor()
 
     query = """
         SELECT action_log.email_id, action_log.action, action_log.timestamp,
-               action_log.user_id, users.username
+               action_log.user_id, users.username,
+               results.probability, results.risk_tier
         FROM action_log
         LEFT JOIN users ON action_log.user_id = users.id
+        LEFT JOIN results ON action_log.email_id = results.email_id
         WHERE 1=1
     """
     params = []
@@ -552,6 +560,15 @@ def get_audit_log(
     if action is not None:
         query += " AND action_log.action = ?"
         params.append(action)
+    if date_from is not None:
+        query += " AND action_log.timestamp >= ?"
+        params.append(date_from)
+    if date_to is not None:
+        query += " AND action_log.timestamp <= ?"
+        params.append(date_to)
+    if min_score is not None:
+        query += " AND results.probability >= ?"
+        params.append(min_score)
 
     query += " ORDER BY action_log.id DESC LIMIT ?"
     params.append(limit)
@@ -567,6 +584,8 @@ def get_audit_log(
             "timestamp": r[2],
             "user_id": r[3],
             "username": r[4],
+            "probability": r[5],
+            "risk_tier": r[6],
         }
         for r in rows
     ]

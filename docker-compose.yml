@@ -1,0 +1,25 @@
+version: '3.8'
+
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+
+  frontend:
+    build: "./frontend - JS"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    depends_on:
+      - api
+
+  scanner:
+    build: ./src/Scanner
+    image: phishguard-scanner
+    restart: "no"

@@ -1,0 +1,144 @@
+import { API_URL } from './config.js';
+import { state } from './state.js';
+import { renderRiskChart, renderTimeChart } from './charts.js';
+import { runDeepScan } from './deepscan.js';
+import { formatScanTime } from './utils.js';
+
+export async function loadHistory() {
+    const response = await fetch(`${API_URL}/scans/${state.currentUser.id}?role=${state.currentUser.role}`);
+    const scans = await response.json();
+
+    window.allScans = scans;
+
+    document.getElementById("history-title").innerText =
+        state.currentUser.role === "admin" ? "All Users' Scans" : "Your Scans";
+
+    const list = document.getElementById("scan-list");
+    list.innerHTML = "";
+
+    const recentScans = scans.slice(0, 5);
+
+    recentScans.forEach(scan => {
+        const riskClass = "risk-" + scan.risk_tier.toLowerCase();
+        const percentage = (scan.probability * 100).toFixed(0);
+        const item = document.createElement("div");
+        item.className = "scan-item";
+        item.innerHTML = `
+            <strong>Header:</strong> ${scan.subject}<br>
+            <strong>Scanned:</strong> ${formatScanTime(scan.received_at)}<br>
+            <strong>Score:</strong> <span class="risk-badge ${riskClass}">${scan.risk_tier}</span>
+            <span class="risk-percent">${percentage}%</span>
+        `;
+        item.addEventListener("click", () => showDetail(scan));
+        list.appendChild(item);
+    });
+
+    renderRiskChart();
+    renderTimeChart(scans);
+}
+
+export async function showDetail(scan) {
+    const response = await fetch(`${API_URL}/explain/${scan.id}`);
+    const explanation = await response.json();
+
+    const detail = document.getElementById("scan-detail");
+    const keywordChips = explanation.matched_keywords.map(k => `<span class="keyword-chip">${k}</span>`).join("");
+    const termChips = explanation.top_terms.map(t => `<span class="keyword-chip">${t}</span>`).join("");
+
+    detail.innerHTML = `
+        <h2>${scan.subject}</h2>
+        <p><strong>From:</strong> ${scan.sender}</p>
+        <p><strong>Risk:</strong> ${scan.risk_tier} (${(scan.probability * 100).toFixed(0)}%)</p>
+        <h3>Flagged Keywords</h3>
+        <p>${keywordChips || "None found"}</p>
+        <h3>Top Contributing Terms</h3>
+        <p>${termChips || "None found"}</p>
+        <button id="deep-scan-btn">Deep Scan Link</button>
+        <button id="delete-scan-btn" style="background: var(--critical); margin-top:10px;">Delete Scan</button>
+        <div id="deep-scan-result"></div>
+    `;
+    document.getElementById("scan-detail").scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("deep-scan-btn").addEventListener("click", () => runDeepScan(scan.id));
+
+    document.getElementById("delete-scan-btn").addEventListener("click", async () => {
+        if (!confirm("Delete this scan permanently?")) return;
+
+        const response = await fetch(`${API_URL}/scans/${scan.id}?user_id=${state.currentUser.id}`, {
+            method: "DELETE"
+        });
+
+        if (response.ok) {
+            loadHistory();
+            document.getElementById("scan-detail").innerHTML = '<p class="empty-state">Select a scan to see details</p>';
+        }
+    });
+}
+
+export function initAnalyzeHandler() {
+    document.getElementById("analyze-btn").addEventListener("click", async () => {
+        const fileInput = document.getElementById("file-input");
+        const textInput = document.getElementById("text-input").value;
+        const file = fileInput.files[0];
+
+        let formData = new FormData();
+
+        if (textInput.trim() !== "") {
+            const textBlob = new Blob([textInput], { type: "text/plain" });
+            formData.append("file", textBlob, "pasted_email.txt");
+        } else if (file) {
+            formData.append("file", file);
+        } else {
+            alert("Please upload a file or paste email text.");
+            return;
+        }
+
+        const response = await fetch(`${API_URL}/analyze?user_id=${state.currentUser.id}`, {
+            method: "POST",
+            body: formData
+        });
+
+        const result = await response.json();
+        document.getElementById("result").innerText = JSON.stringify(result, null, 2);
+        loadHistory();
+    });
+
+    document.getElementById("file-input").addEventListener("change", () => {
+        document.getElementById("text-input").value = "";
+    });
+
+    document.getElementById("text-input").addEventListener("input", () => {
+        document.getElementById("file-input").value = "";
+    });
+}
+
+export function initImapHandler() {
+    document.getElementById("imap-btn").addEventListener("click", () => {
+        const form = document.getElementById("imap-form");
+        form.style.display = form.style.display === "none" ? "block" : "none";
+    });
+
+    document.getElementById("imap-fetch-btn").addEventListener("click", async () => {
+        const host = document.getElementById("imap-host").value;
+        const username = document.getElementById("imap-user").value;
+        const password = document.getElementById("imap-pass").value;
+        const status = document.getElementById("imap-status");
+
+        status.innerText = "Connecting and fetching...";
+
+        const response = await fetch(`${API_URL}/imap-fetch?user_id=${state.currentUser.id}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ host, username, password })
+        });
+
+        if (!response.ok) {
+            const error = await response.json();
+            status.innerText = `Error: ${error.detail}`;
+            return;
+        }
+
+        const data = await response.json();
+        status.innerText = `Fetched and analyzed ${data.fetched} email(s).`;
+        loadHistory();
+    });
+}
