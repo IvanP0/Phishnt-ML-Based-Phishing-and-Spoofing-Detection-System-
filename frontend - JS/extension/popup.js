@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:8000";
+const API_URL = "http://13.55.162.247:8000";
 
 chrome.storage.local.get(["userId"], (data) => {
     if (data.userId) {

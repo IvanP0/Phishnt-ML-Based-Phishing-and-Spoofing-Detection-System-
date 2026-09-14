@@ -276,11 +276,11 @@ def save_deep_scan(email_id: int, result: dict) -> None:
     conn.close()
 
 
-def get_deep_scan(email_id: int) -> dict | None:
+def get_deep_scan(email_id: int, user_id: int) -> dict | None:
 
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("SELECT result_json FROM deep_scans WHERE email_id = ?", (email_id,))
+    cur.execute("SELECT result_json FROM deep_scans WHERE email_id = ? and user_id = ?", (email_id,user_id))
     row = cur.fetchone()
     conn.close()
 
@@ -290,11 +290,11 @@ def get_deep_scan(email_id: int) -> dict | None:
     return json.loads(row[0])
 
 
-def get_email_links(email_id: int) -> list[str]:
+def get_email_links(email_id: int, user_id: int) -> list[str]:
 
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("SELECT links FROM emails WHERE id = ?", (email_id,))
+    cur.execute("SELECT links FROM emails WHERE id = ? AND user_id = ?", (email_id, user_id))
     row = cur.fetchone()
     conn.close()
 
@@ -589,3 +589,29 @@ def get_audit_log(
         }
         for r in rows
     ]
+
+def health_check():
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT count(*) FROM users")
+    row = cur.fetchone()
+    conn.close()
+    if not row:
+        return None
+    else:
+        return {"status": "ok"}
+
+def check_user(user_id: int) -> bool:
+
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT username FROM users WHERE id = ?", (user_id,))
+    row = cur.fetchone()
+    conn.close()
+
+    if not row:
+        return False
+
+    else:
+        return True
+

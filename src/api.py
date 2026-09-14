@@ -1,14 +1,20 @@
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
-from fastapi import Request
+from fastapi import Request, Depends
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 import io
+from src.pipeline import tfidf_vectorizer, ngram_vectorizer
 import base64
+import joblib
 import sqlite3
 from datetime import datetime
-
+from src.dashboard.auth import create_access_token
+from fastapi.security import HTTPBearer
+import jwt
+import os
+from src.dashboard.auth import create_access_token
 from src.result_store.db import (
     set_security_question,
     verify_security_answer,
@@ -33,6 +39,8 @@ from src.result_store.db import (
     delete_account,
     get_audit_log,
     log_action,
+    health_check,
+    check_user,
 )
 from src.pipeline import run_pipeline
 from src.threat_intelligence.sandbox_scanner import run_sandboxed_scan
@@ -42,7 +50,10 @@ from src.ingestion.imap_client import connect_to_mailbox, fetch_unread_emails
 from src.pipeline import run_pipeline_on_email
 from src.mfa import generate_totp_secret, generate_qr, get_totp_uri, verify_totp
 
+
 init_db()
+
+security = HTTPBearer()
 limiter = Limiter(key_func=get_remote_address)
 app = FastAPI()
 app.state.limiter = limiter
@@ -54,6 +65,36 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def get_current_user(credentials=Depends(security)):
+
+    try:
+        user_dict = jwt.decode(
+            credentials.credentials,
+            os.getenv("SECRET_KEY"),
+            algorithm=os.getenv("ALGORITHM"),
+        )
+
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(401, "Expired Token, please login again")
+
+    except jwt.InvalidTokenError:
+        raise HTTPException(401, "Invalid Token")
+
+    if check_user(user_dict["user_id"]):
+        return {"user_id": user_dict["user_id"], "role": user_dict["role"]}
+    else:
+        raise HTTPException(401, "Error while handling the access token")
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+
+
+class TokenData(BaseModel):
+    username: str | None = None
 
 
 class ImapRequest(BaseModel):
@@ -111,7 +152,6 @@ class MfaSetupRequest(BaseModel):
 
 
 class MfaVerifyRequest(BaseModel):
-    user_id: int
     code: str
 
 
@@ -122,7 +162,6 @@ class MfaLoginRequest(BaseModel):
 
 
 class MfaVerifyCodeRequest(BaseModel):
-    user_id: int
     code: str
 
 
@@ -136,20 +175,28 @@ def login(request: Request, payload: LoginRequest):
     result = authenticate_user(payload.username, payload.password)
     if result is None:
         raise HTTPException(401, "Invalid credentials")
-    log_action(f"login:{payload.username}", datetime.now().isoformat(), user_id=result["id"])
-    return result
+    log_action(
+        f"login:{payload.username}", datetime.now().isoformat(), user_id=result["id"]
+    )
+    token = create_access_token({
+        "user_id": result["id"],
+        "role": result["role"],
+        "username": payload.username,  
+    })
+    
+    return {"access_token": token}
 
 
 @app.post("/analyze")
 @limiter.limit("10/minute")
-async def analyze(request: Request, user_id: int, file: UploadFile):
+async def analyze(request: Request, file: UploadFile, current_user=Depends(get_current_user)):
     raw_bytes = await file.read()
-    return run_pipeline(user_id, raw_bytes)
+    return run_pipeline(current_user["user_id"], raw_bytes)
 
 
-@app.get("/scans/{user_id}")
-def scans(request: Request, user_id: int, role: str = "user"):
-    return get_all_scans(user_id, role)
+@app.get("/scans")
+def scans(current_user=Depends(get_current_user)):
+    return get_all_scans(current_user["user_id"], current_user["role"])
 
 
 @app.get("/explain/{email_id}")
@@ -162,7 +209,7 @@ def explain(request: Request, email_id: int):
 
 @app.post("/imap-fetch")
 @limiter.limit("3/minute")
-def imap_fetch(request: Request, payload: ImapRequest, user_id: int):
+def imap_fetch(request: Request, payload: ImapRequest, current_user=Depends(get_current_user)):
     """
     Connects to a user's mailbox, fetches unread emails, and runs
     each one through the detection pipeline.
@@ -179,7 +226,7 @@ def imap_fetch(request: Request, payload: ImapRequest, user_id: int):
 
     result_list = []
     for email in emails:
-        result = run_pipeline_on_email(user_id, email, source="imap")
+        result = run_pipeline_on_email(current_user["user_id"], email, source="imap")
         result_list.append(result)
 
     return {"fetched": len(emails), "results": result_list}
@@ -187,12 +234,12 @@ def imap_fetch(request: Request, payload: ImapRequest, user_id: int):
 
 @app.post("/deep-scan/{email_id}")
 @limiter.limit("2/minute")
-def start_deep_scan(request: Request, email_id: int):
+def start_deep_scan(request: Request, email_id: int, current_user=Depends(get_current_user)):
     """
     Runs a sandboxed deep scan on the given email's link and saves
     the result. This is synchronous and can take up to ~30 seconds.
     """
-    link_list = get_email_links(email_id)
+    link_list = get_email_links(email_id, current_user["user_id"])
 
     if not link_list:
         raise HTTPException(400, f"No links found in this email")
@@ -203,11 +250,11 @@ def start_deep_scan(request: Request, email_id: int):
 
 
 @app.get("/deep-scan-result/{email_id}")
-def deep_scan_result(request: Request, email_id: int):
+def deep_scan_result(request: Request, email_id: int, current_user=Depends(get_current_user)):
     """
     Returns the saved deep scan result for an email, if one exists.
     """
-    result = get_deep_scan(email_id)
+    result = get_deep_scan(email_id, current_user["user_id"])
 
     if result is None:
         raise HTTPException(404, "No deep scans found")
@@ -258,32 +305,32 @@ def register(request: Request, payload: RegisterRequest):
 
 
 @app.post("/set-security-question")
-def set_question(payload: SetSecurityQuestionRequest):
+def set_question(payload: SetSecurityQuestionRequest, current_user=Depends(get_current_user)):
     """
     Sets or updates a user's security question.
     """
-    set_security_question(payload.user_id, payload.question, payload.answer)
+    set_security_question(current_user["user_id"], payload.question, payload.answer)
     return {"message": "Security question set successfully"}
 
 
 @app.post("/manual-deep-scan")
 @limiter.limit("5/minute")
-def manual_deep_scan(request: Request, payload: ManualScanRequest, user_id: int):
+def manual_deep_scan(request: Request, payload: ManualScanRequest, current_user= Depends(get_current_user)):
 
     result = run_sandboxed_scan(payload.url)
     return result
 
 
 @app.post("/mfa/setup")
-def mfa_setup(payload: MfaSetupRequest):
+def mfa_setup(payload: MfaSetupRequest,current_user=Depends(get_current_user)):
     """
     Generates a new TOTP secret for a user and returns a QR code
     (as base64) for them to scan with their authenticator app.
     """
 
     secret = generate_totp_secret()
-    set_totp_secret(payload.user_id, secret)
-    url = get_totp_uri(secret, payload.username)
+    set_totp_secret(current_user["user_id"], secret)
+    url = get_totp_uri(secret, current_user["username"])
 
     img = generate_qr(url)
     buffer = io.BytesIO()
@@ -294,19 +341,19 @@ def mfa_setup(payload: MfaSetupRequest):
 
 
 @app.post("/mfa/verify-setup")
-def mfa_verify_setup(payload: MfaVerifyRequest):
+def mfa_verify_setup(payload: MfaVerifyRequest, current_user= Depends(get_current_user)):
     """
     Verifies the first code during setup. If correct, enables MFA
     for this user permanently.
     """
-    stored_secret = get_totp_secret(payload.user_id)
+    stored_secret = get_totp_secret(current_user["user_id"])
 
     check = verify_totp(stored_secret, payload.code)
 
     if not check:
         raise HTTPException(401, "Invalid code")
 
-    enable_mfa(payload.user_id)
+    enable_mfa(current_user["user_id"])
     return {"message": "MFA enabled successfully"}
 
 
@@ -329,9 +376,16 @@ def login_mfa(payload: MfaLoginRequest):
 
         if not verify_totp(stored_secret, payload.code):
             raise HTTPException(401, "Invalid MFA code")
-        
-    log_action(f"login:{payload.username}", datetime.now().isoformat(), user_id=result["id"])
-    return result
+
+    log_action(
+        f"login:{payload.username}", datetime.now().isoformat(), user_id=result["id"]
+    )
+    token = create_access_token({
+        "user_id": result["id"],
+        "role": result["role"],
+        "username": payload.username,  
+    })
+    return {"access_token": token}
 
 
 @app.get("/mfa-status/{username}")
@@ -344,31 +398,57 @@ def mfa_status(username: str):
 
 
 @app.delete("/scans/{email_id}")
-def delete_scan_endpoint(email_id: int, user_id: int):
-    deleted = delete_scan(email_id, user_id)
+def delete_scan_endpoint(email_id: int, current_user=Depends(get_current_user)):
+    deleted = delete_scan(email_id, current_user["user_id"])
     if not deleted:
         raise HTTPException(404, "Scan not found or not yours")
     return {"message": "Scan deleted"}
 
 
-@app.delete("/account/{user_id}")
-def delete_account_endpoint(user_id: int):
-    delete_account(user_id)
+@app.delete("/account")
+def delete_account_endpoint(current_user = Depends(get_current_user)):
+    delete_account(current_user["user_id"])
     return {"message": "Account deleted"}
 
 
 @app.get("/audit-log")
-def audit_log(user_id: int = None, action: str = None):
+def audit_log(user_id: int = None, action: str = None, current_user=Depends(get_current_user)):
+
+    if current_user['role'] != "admin":
+        raise HTTPException(401, "Users cant access the audit logs")
+    
     return get_audit_log(user_id=user_id, action=action)
 
 
 @app.post("/mfa/verify-code")
-def verify_code_only(payload: MfaVerifyCodeRequest):
+def verify_code_only(payload: MfaVerifyCodeRequest,current_user = Depends(get_current_user)):
     """
     Verifies a TOTP code without side effects. Used for
     re-authentication (e.g. confirming destructive actions).
     """
-    secret = get_totp_secret(payload.user_id)
+    secret = get_totp_secret(current_user["user_id"])
     if not secret or not verify_totp(secret, payload.code):
         raise HTTPException(401, "Invalid code")
     return {"valid": True}
+
+
+@app.get("/app_health")
+def app_health():
+    error_dict = {}
+    if tfidf_vectorizer is None:
+        error_dict["tfidf"] = "error"
+
+    if ngram_vectorizer is None:
+        error_dict["ngram"] = "error"
+
+    db_check = health_check()
+    if not db_check:
+        error_dict["db"] = "error"
+
+    if not error_dict:
+        return {"health": "ok"}
+
+    else:
+        raise HTTPException(500, f"There's an error with {error_dict.values()}")
+
+
