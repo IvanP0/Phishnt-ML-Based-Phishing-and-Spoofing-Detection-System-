@@ -17,6 +17,6 @@ jobs:
           script: |
             cd ~/BN304---CYBER-GUARD-SOLUTIONS-
             git pull
-            docker-compose -p phishguard down
+            docker compose -p phishguard down
             docker system prune -f
-            docker-compose -p phishguard up -d --build
+            docker compose -p phishguard up -d --build
