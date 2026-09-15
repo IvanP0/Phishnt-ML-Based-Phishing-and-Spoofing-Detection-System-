@@ -73,7 +73,7 @@ def get_current_user(credentials=Depends(security)):
         user_dict = jwt.decode(
             credentials.credentials,
             os.getenv("SECRET_KEY"),
-            algorithm=os.getenv("ALGORITHM"),
+            algorithms=os.getenv("ALGORITHM"),
         )
 
     except jwt.ExpiredSignatureError:
