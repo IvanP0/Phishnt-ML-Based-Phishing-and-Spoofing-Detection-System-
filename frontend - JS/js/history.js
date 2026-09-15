@@ -5,7 +5,18 @@ import { runDeepScan } from './deepscan.js';
 import { formatScanTime } from './utils.js';
 
 export async function loadHistory() {
-    const response = await fetch(`${API_URL}/scans/${state.currentUser.id}?role=${state.currentUser.role}`);
+    const response = await fetch(`${API_URL}/scans`, {
+        headers: { "Authorization": `Bearer ${state.token}` }
+    });
+
+    if (!response.ok) {
+        if (response.status === 401) {
+            localStorage.removeItem("token");
+            location.reload();
+        }
+        return;
+    }
+
     const scans = await response.json();
 
     window.allScans = scans;
@@ -38,7 +49,9 @@ export async function loadHistory() {
 }
 
 export async function showDetail(scan) {
-    const response = await fetch(`${API_URL}/explain/${scan.id}`);
+    const response = await fetch(`${API_URL}/explain/${scan.id}`, {
+        headers: { "Authorization": `Bearer ${state.token}` }
+    });
     const explanation = await response.json();
 
     const detail = document.getElementById("scan-detail");
@@ -63,8 +76,9 @@ export async function showDetail(scan) {
     document.getElementById("delete-scan-btn").addEventListener("click", async () => {
         if (!confirm("Delete this scan permanently?")) return;
 
-        const response = await fetch(`${API_URL}/scans/${scan.id}?user_id=${state.currentUser.id}`, {
-            method: "DELETE"
+        const response = await fetch(`${API_URL}/scans/${scan.id}`, {
+            method: "DELETE",
+            headers: { "Authorization": `Bearer ${state.token}` }
         });
 
         if (response.ok) {
@@ -92,8 +106,9 @@ export function initAnalyzeHandler() {
             return;
         }
 
-        const response = await fetch(`${API_URL}/analyze?user_id=${state.currentUser.id}`, {
+        const response = await fetch(`${API_URL}/analyze`, {
             method: "POST",
+            headers: { "Authorization": `Bearer ${state.token}` },
             body: formData
         });
 
@@ -125,9 +140,12 @@ export function initImapHandler() {
 
         status.innerText = "Connecting and fetching...";
 
-        const response = await fetch(`${API_URL}/imap-fetch?user_id=${state.currentUser.id}`, {
+        const response = await fetch(`${API_URL}/imap-fetch`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${state.token}`
+            },
             body: JSON.stringify({ host, username, password })
         });
 
