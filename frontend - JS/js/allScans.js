@@ -27,6 +27,19 @@ export function renderAllScans() {
     if (filterValue) {
         scans = scans.filter(s => s.subject.toLowerCase().includes(filterValue));
     }
+    const sortValue = document.getElementById("all-scans-sort").value;
+    scans = [...scans].sort((a, b) => {
+        if (sortValue === "date-desc") return new Date(b.received_at) - new Date(a.received_at);
+        if (sortValue === "date-asc") return new Date(a.received_at) - new Date(b.received_at);
+        if (sortValue === "score-desc") return b.probability - a.probability;
+        if (sortValue === "score-asc") return a.probability - b.probability;
+        return 0;
+    });
+    if (scans.length === 0) {
+        list.innerHTML = '<p class="empty-state">No scans match your filters.</p>';
+        document.getElementById("user-scoped-chart-card").style.display = "none";
+        return;
+    }
 
     if (state.currentUser.role !== "admin") {
         scans.forEach(scan => {
@@ -145,11 +158,15 @@ export async function showAllScansDetail(scan) {
     document.getElementById("all-scans-deep-scan-btn").addEventListener("click", async () => {
         const resultDiv = document.getElementById("all-scans-deep-scan-result");
         resultDiv.innerHTML = "<p>Scanning... (this can take up to 30 seconds)</p>";
+        const btn = document.getElementById("all-scans-deep-scan-btn");
+        setButtonLoading(btn, "Scanning...");
 
         const scanResponse = await fetch(`${API_URL}/deep-scan/${scan.id}`, {
             method: "POST",
             headers: { "Authorization": `Bearer ${state.token}` }
         });
+
+        resetButton(btn);
 
         if (!scanResponse.ok) {
             const error = await scanResponse.json();
@@ -166,4 +183,5 @@ export function initAllScansFilters() {
     document.getElementById("user-id-filter").addEventListener("input", renderAllScans);
     document.getElementById("date-from").addEventListener("input", renderAllScans);
     document.getElementById("date-to").addEventListener("input", renderAllScans);
+    document.getElementById("all-scans-sort").addEventListener("change", renderAllScans);
 }

@@ -21,8 +21,8 @@ export function filterAuditLog() {
     const dateFrom = document.getElementById("audit-date-from").value;
     const dateTo = document.getElementById("audit-date-to").value;
     const tierSelect = document.getElementById("audit-tier-filter");
+    const list = document.getElementById("audit-log-list");
 
-    // hide/reset the tier filter when viewing login events, since they have no score
     if (actionFilter === "login") {
         tierSelect.style.display = "none";
         tierSelect.value = "";
@@ -55,8 +55,12 @@ export function filterAuditLog() {
         logs = logs.filter(l => l.risk_tier === tierFilter);
     }
 
-    const list = document.getElementById("audit-log-list");
     list.innerHTML = "";
+
+    if (logs.length === 0) {
+        list.innerHTML = '<p class="empty-state">No audit log entries match your filters.</p>';
+        return;
+    }
 
     logs.forEach(entry => {
         const item = document.createElement("div");

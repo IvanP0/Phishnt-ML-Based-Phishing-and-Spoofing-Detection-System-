@@ -3,6 +3,7 @@
 <head>
     <title>Phishing Detector</title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
@@ -12,8 +13,19 @@
         <div class="card">
             <h2>Login</h2>
             <input id="username" placeholder="Username">
-            <input id="password" type="password" placeholder="Password">
+            <div style="position: relative;">
+                <input id="password" type="password" placeholder="Password" style="padding-right: 40px;">
+                <button type="button" id="toggle-password" class="password-toggle">⊙</button>
+            </div>
 
+            <div id="confirm-password-wrapper" style="display:none; position: relative; margin-top: 8px;">
+                <input id="confirm-password" type="password" placeholder="Confirm Password" style="padding-right: 40px;">
+                <button type="button" id="toggle-confirm-password" class="password-toggle" >⊙</button>
+            </div>
+                        <div id="password-strength-bar" style="display:none; height: 4px; border-radius: 2px; background: #232838; margin-top: 4px; overflow: hidden;">
+                <div id="password-strength-fill" style="height: 100%; width: 0%; transition: width 0.2s, background-color 0.2s;"></div>
+            </div>
+            <p id="password-strength-label" style="display:none; font-size: 0.75rem; margin-top: 2px; color: var(--text-muted);"></p>
             <select id="security-question-select" style="display:none;">
                 <option value="">-- Select a security question --</option>
                 <option value="What was your first pet's name?">What was your first pet's name?</option>
@@ -30,7 +42,6 @@
 
             <input id="mfa-code-input" placeholder="MFA Code (if enabled)" style="display:none;">
 
-            <p id="auth-error"></p>
 
             <p id="forgot-password-link">Forgot password?</p>
 
@@ -41,7 +52,6 @@
                 <input id="reset-answer-input" placeholder="Your answer" style="display:none;">
                 <input id="reset-new-password" type="password" placeholder="New password" style="display:none;">
                 <button id="reset-submit-btn" style="display:none;">Reset Password</button>
-                <p id="reset-error"></p>
             </div>
         </div>
     </div>
@@ -49,14 +59,26 @@
  
         <!-- Top bar: brand left, utility actions right -->
         <div class="topbar">
-            <h1>Phishn't - Phishing Detector</h1>
+            <div class="topbar-brand">
+                <h1>Phishn't - Phishing Detector</h1>
+                <span class="topbar-divider"></span>
+                <div class="topbar-user">
+                    <span class="topbar-user-label">User:</span>
+                    <span id="topbar-username"></span>
+                </div>
+            </div>
             <div class="header-actions">
-                <button id="imap-btn" class="secondary">Connect Mailbox</button>
-                <button id="delete-account-btn" style="background: var(--critical);">Delete Account</button>
-                <button id="signout-btn">Sign Out</button>
+                <div class="settings-dropdown">
+                    <button id="settings-toggle-btn" class="secondary">⚙️ System Settings</button>
+                    <div id="settings-menu" class="settings-menu" style="display:none;">
+                        <button id="imap-btn" class="settings-menu-item">Connect Mailbox</button>
+                        <button id="delete-account-btn" class="settings-menu-item settings-menu-item-danger">Delete Account</button>
+                        <button id="signout-btn" class="settings-menu-item">Sign Out</button>
+                    </div>
+                </div>
             </div>
         </div>
- 
+        
         <div class="app-shell">
  
             <!-- Left sidebar: page navigation -->
@@ -87,7 +109,6 @@
                     <input id="imap-user" placeholder="Email Address">
                     <input id="imap-pass" type="password" placeholder="App Password">
                     <button id="imap-fetch-btn">Fetch Unread Emails</button>
-                    <p id="imap-status"></p>
                 </div>
  
                 <section id="page-email-scanner" class="page">
@@ -106,7 +127,6 @@
                             </select>
                             <input id="settings-answer-input" placeholder="Your answer">
                             <button id="settings-save-btn">Save Security Question</button>
-                            <p id="settings-status"></p>
                         </div>
 
                         <div class="card" id="mfa-card">
@@ -120,7 +140,6 @@
                                 <input id="mfa-verify-code" placeholder="Enter 6-digit code">
                                 <button id="mfa-verify-btn">Confirm</button>
                             </div>
-                            <p id="mfa-status"></p>
                         </div>
 
                             <div class="card">
@@ -213,45 +232,52 @@
 
                 <!-- PAGE: All Scans -->
                 <section id="page-all-scans" class="page" style="display:none;">
-                    <div class="all-scans-shell">
+                <div class="all-scans-shell">
 
-                        <!-- LEFT: scan browsing (list + detail) -->
-                        <div class="all-scans-left">
-                            <div class="card scan-layout">
-                                <div class="scan-sidebar">
-                                    <h2>All Scan History</h2>
-                                    <input id="user-id-filter" placeholder="Filter by username">
-                                    <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-                                        <input id="date-from" type="date">
-                                        <input id="date-to" type="date">
-                                    </div>
-                                    <div id="all-scans-list"></div>
+                    <!-- LEFT: scan browsing (list + detail) -->
+                    <div class="all-scans-left">
+                        <div class="card scan-layout">
+                            <div class="scan-sidebar">
+                                <h2>All Scan History</h2>
+                                <input id="user-id-filter" placeholder="Filter by username">
+                                <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                                    <input id="date-from" type="date">
+                                    <input id="date-to" type="date">
                                 </div>
-                                <div class="scan-detail" id="all-scans-detail">
-                                    <p class="empty-state">Select a scan to see details</p>
-                                </div>
+                                <select id="all-scans-sort">
+                                    <option value="date-desc">Newest first</option>
+                                    <option value="date-asc">Oldest first</option>
+                                    <option value="score-desc">Highest risk first</option>
+                                    <option value="score-asc">Lowest risk first</option>
+                                </select>
+                                <div id="all-scans-list"></div>
+                            </div>
+                            <div class="scan-detail" id="all-scans-detail">
+                                <p class="empty-state">Select a scan to see details</p>
                             </div>
                         </div>
-
-                        <!-- RIGHT: charts and stats -->
-                        <div class="all-scans-right">
-                            <div class="card" id="user-scoped-chart-card" style="display:none;">
-                                <h2 id="user-scoped-chart-title">User Scan Trend</h2>
-                                <canvas id="user-scoped-chart"></canvas>
-                            </div>
-                            <div class="card">
-                                <h2>Scans Over Time</h2>
-                                <canvas id="admin-time-chart"></canvas>
-                            </div>
-                        </div>
-
                     </div>
-                </section>
+
+                    <!-- RIGHT: charts and stats -->
+                    <div class="all-scans-right">
+                        <div class="card" id="user-scoped-chart-card" style="display:none;">
+                            <h2 id="user-scoped-chart-title">User Scan Trend</h2>
+                            <canvas id="user-scoped-chart"></canvas>
+                        </div>
+                        <div class="card">
+                            <h2>Scans Over Time</h2>
+                            <canvas id="admin-time-chart"></canvas>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
 
             </div>
         </div>
     </div>
 
     <script type="module" src="js/main.js"></script>
+    <div id="toast-container" style="position: fixed; bottom: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px;"></div>
 </body>
 </html>

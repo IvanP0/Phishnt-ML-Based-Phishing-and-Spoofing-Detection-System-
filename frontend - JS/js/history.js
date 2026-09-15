@@ -2,7 +2,7 @@ import { API_URL } from './config.js';
 import { state } from './state.js';
 import { renderRiskChart, renderTimeChart } from './charts.js';
 import { runDeepScan } from './deepscan.js';
-import { formatScanTime } from './utils.js';
+import { formatScanTime, setButtonLoading, resetButton, showToast } from './utils.js';
 
 export async function loadHistory() {
     const response = await fetch(`${API_URL}/scans`, {
@@ -18,7 +18,6 @@ export async function loadHistory() {
     }
 
     const scans = await response.json();
-
     window.allScans = scans;
 
     document.getElementById("history-title").innerText =
@@ -27,8 +26,14 @@ export async function loadHistory() {
     const list = document.getElementById("scan-list");
     list.innerHTML = "";
 
-    const recentScans = scans.slice(0, 5);
+    if (scans.length === 0) {
+        list.innerHTML = '<p class="empty-state">No scans yet — upload your first email above to get started.</p>';
+        renderRiskChart();
+        renderTimeChart(scans);
+        return;
+    }
 
+    const recentScans = scans.slice(0, 5);
     recentScans.forEach(scan => {
         const riskClass = "risk-" + scan.risk_tier.toLowerCase();
         const percentage = (scan.probability * 100).toFixed(0);
@@ -72,15 +77,15 @@ export async function showDetail(scan) {
     `;
     document.getElementById("scan-detail").scrollIntoView({ behavior: "smooth", block: "start" });
     document.getElementById("deep-scan-btn").addEventListener("click", () => runDeepScan(scan.id));
-
     document.getElementById("delete-scan-btn").addEventListener("click", async () => {
         if (!confirm("Delete this scan permanently?")) return;
-
+        const btn = document.getElementById("delete-scan-btn");
+        setButtonLoading(btn, "Deleting Scan...");
         const response = await fetch(`${API_URL}/scans/${scan.id}`, {
             method: "DELETE",
             headers: { "Authorization": `Bearer ${state.token}` }
         });
-
+        resetButton(btn);
         if (response.ok) {
             loadHistory();
             document.getElementById("scan-detail").innerHTML = '<p class="empty-state">Select a scan to see details</p>';
@@ -93,6 +98,7 @@ export function initAnalyzeHandler() {
         const fileInput = document.getElementById("file-input");
         const textInput = document.getElementById("text-input").value;
         const file = fileInput.files[0];
+        const btn = document.getElementById("analyze-btn");
 
         let formData = new FormData();
 
@@ -106,6 +112,8 @@ export function initAnalyzeHandler() {
             return;
         }
 
+        setButtonLoading(btn, "Analyzing...");
+
         const response = await fetch(`${API_URL}/analyze`, {
             method: "POST",
             headers: { "Authorization": `Bearer ${state.token}` },
@@ -115,7 +123,10 @@ export function initAnalyzeHandler() {
         const result = await response.json();
         document.getElementById("result").innerText = JSON.stringify(result, null, 2);
         loadHistory();
+
+        resetButton(btn);
     });
+
 
     document.getElementById("file-input").addEventListener("change", () => {
         document.getElementById("text-input").value = "";
@@ -136,10 +147,9 @@ export function initImapHandler() {
         const host = document.getElementById("imap-host").value;
         const username = document.getElementById("imap-user").value;
         const password = document.getElementById("imap-pass").value;
-        const status = document.getElementById("imap-status");
 
-        status.innerText = "Connecting and fetching...";
-
+        const btn = document.getElementById("imap-fetch-btn");
+        setButtonLoading(btn, "Fetching...");
         const response = await fetch(`${API_URL}/imap-fetch`, {
             method: "POST",
             headers: {
@@ -148,15 +158,15 @@ export function initImapHandler() {
             },
             body: JSON.stringify({ host, username, password })
         });
-
+        resetButton(btn);
         if (!response.ok) {
             const error = await response.json();
-            status.innerText = `Error: ${error.detail}`;
+            showToast(`Error: ${error.detail}`, "error");
             return;
         }
 
         const data = await response.json();
-        status.innerText = `Fetched and analyzed ${data.fetched} email(s).`;
+        showToast(`Fetched and analyzed ${data.fetched} email(s).`, "success");
         loadHistory();
     });
 }

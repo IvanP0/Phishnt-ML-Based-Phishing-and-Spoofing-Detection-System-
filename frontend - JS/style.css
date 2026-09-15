@@ -123,6 +123,39 @@ h3 {
     font-size: 1.3rem;
 }
 
+.topbar-brand {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+.topbar-divider {
+    width: 1px;
+    height: 28px;
+    background: var(--border);
+    flex-shrink: 0;
+}
+
+.topbar-user {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    line-height: 1.3;
+}
+
+.topbar-user-label {
+    font-size: 0.68rem;
+    color: var(--text-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+#topbar-username {
+    font-size: 0.85rem;
+    color: var(--text);
+    font-weight: 600;
+}
+
 /* --- App shell: sidebar + main --- */
 
 .app-shell {
@@ -622,4 +655,167 @@ input[type="file"]:hover {
     min-width: 280px;
     position: sticky;
     top: 96px;
+}
+
+.password-toggle {
+    position: absolute;
+    right: 6px;
+    top: 35%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 16px;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+
+.password-toggle,
+.password-toggle:hover,
+.password-toggle:active,
+.password-toggle:focus {
+    background: none;
+    background-color: transparent;
+    box-shadow: none;
+    border: none;
+    transform: translateY(-50%);
+}
+
+.empty-state {
+    color: var(--text-muted);
+    text-align: center;
+    padding: 24px;
+    font-size: 0.9rem;
+}
+
+@media (max-width: 768px) {
+    .all-scans-shell {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .scan-layout {
+        flex-direction: column;
+    }
+
+    .app-shell {
+        flex-direction: column;
+        padding: 16px;
+        gap: 16px;
+    }
+
+    .app-nav {
+        flex-direction: row;
+        overflow-x: auto;
+        white-space: nowrap;
+        width: 100%;
+        flex-shrink: 1;
+        /* NEW: was 0 */
+        position: static;
+        top: auto;
+    }
+
+    .app-main {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .scan-sidebar {
+        width: 100%;
+        border-right: none;
+        padding-right: 0;
+        border-bottom: 1px solid var(--border-soft);
+        padding-bottom: 16px;
+        margin-bottom: 12px;
+    }
+
+    .all-scans-right {
+        min-width: 0;
+        position: static;
+        top: auto;
+    }
+
+    input,
+    select,
+    button {
+        font-size: 16px;
+    }
+}
+
+input[type="date"] {
+    background: #12151f;
+    border: 1px solid #232838;
+    color: #e6e8ee;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-family: inherit;
+    cursor: pointer;
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    flex: 1;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(0.8);
+    cursor: pointer;
+}
+
+.settings-dropdown {
+    position: relative;
+}
+
+.settings-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-soft);
+    min-width: 200px;
+    padding: 6px;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-width: calc(100vw - 40px);
+}
+
+.settings-menu-item {
+    background: transparent;
+    box-shadow: none;
+    color: var(--text);
+    text-align: left;
+    justify-content: flex-start;
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-weight: 500;
+    font-size: 0.85rem;
+}
+
+.settings-menu-item:hover {
+    background: var(--surface-hover);
+    transform: none;
+    filter: none;
+}
+
+.settings-menu-item-danger {
+    color: var(--critical);
+}
+
+.settings-menu-item-danger:hover {
+    background: rgba(248, 83, 107, 0.1);
+}
+
+#settings-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    line-height: 1;
 }

@@ -1,5 +1,6 @@
 import { API_URL } from './config.js';
 import { state } from './state.js';
+import { formatScanTime, setButtonLoading, resetButton, showToast } from './utils.js';
 
 export function renderDeepScanResult(result, resultDiv) {
     if (result.error) {
@@ -28,11 +29,15 @@ export function renderDeepScanResult(result, resultDiv) {
 export async function runDeepScan(emailId) {
     const resultDiv = document.getElementById("deep-scan-result");
     resultDiv.innerHTML = "<p>Scanning... (this can take up to 30 seconds)</p>";
+    const btn = document.getElementById("deep-scan-btn");
+    setButtonLoading(btn, "Scanning...");
 
     const response = await fetch(`${API_URL}/deep-scan/${emailId}`, {
         method: "POST",
         headers: { "Authorization": `Bearer ${state.token}` }
     });
+
+    resetButton(btn);
 
     if (!response.ok) {
         const error = await response.json();
@@ -50,11 +55,13 @@ export function initManualScanHandler() {
         const resultDiv = document.getElementById("manual-scan-result");
 
         if (!url.trim()) {
-            alert("Please enter a URL");
+            showToast("Please enter a URL", "warning");
             return;
         }
 
         resultDiv.innerHTML = "<p>Scanning... (this can take up to 30 seconds)</p>";
+        const btn = document.getElementById("manual-scan-btn");
+        setButtonLoading(btn, "Scanning...");
 
         const response = await fetch(`${API_URL}/manual-deep-scan`, {
             method: "POST",
@@ -64,6 +71,8 @@ export function initManualScanHandler() {
             },
             body: JSON.stringify({ url })
         });
+
+        resetButton(btn);
 
         if (!response.ok) {
             resultDiv.innerHTML = "<p>Scan failed. Check the URL and try again.</p>";

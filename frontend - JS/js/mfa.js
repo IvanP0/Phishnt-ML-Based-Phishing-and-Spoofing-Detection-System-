@@ -1,5 +1,6 @@
 import { API_URL } from './config.js';
 import { state } from './state.js';
+import { formatScanTime, setButtonLoading, resetButton, showToast } from './utils.js';
 
 export async function applyMfaStatusUI(username) {
     const statusCheck = await fetch(`${API_URL}/mfa-status/${username}`);
@@ -15,6 +16,8 @@ export async function applyMfaStatusUI(username) {
 
 export function initMfaHandlers() {
     document.getElementById("mfa-setup-btn").addEventListener("click", async () => {
+        const btn = document.getElementById("mfa-setup-btn");
+        setButtonLoading(btn, "Updating...");
         const response = await fetch(`${API_URL}/mfa/setup`, {
             method: "POST",
             headers: {
@@ -23,7 +26,7 @@ export function initMfaHandlers() {
             },
             body: JSON.stringify({ user_id: state.currentUser.id, username: state.currentUser.username })
         });
-
+        resetButton(btn);
         const data = await response.json();
         document.getElementById("mfa-qr-img").src = `data:image/png;base64,${data.qr_code}`;
         document.getElementById("mfa-qr-display").style.display = "block";
@@ -31,6 +34,9 @@ export function initMfaHandlers() {
 
     document.getElementById("mfa-verify-btn").addEventListener("click", async () => {
         const code = document.getElementById("mfa-verify-code").value;
+
+        const btn = document.getElementById("mfa-verify-btn");
+        setButtonLoading(btn, "Verifying...");
 
         const response = await fetch(`${API_URL}/mfa/verify-setup`, {
             method: "POST",
@@ -40,13 +46,13 @@ export function initMfaHandlers() {
             },
             body: JSON.stringify({ code })
         });
+        resetButton(btn);
 
-        const status = document.getElementById("mfa-status");
         if (!response.ok) {
-            status.innerText = "Invalid code, try again.";
+            showToast("Invalid code, try again.", "error");
             return;
         }
-        status.innerText = "MFA enabled!";
+        showToast("MFA enabled!", "success");
         document.getElementById("mfa-qr-display").style.display = "none";
     });
 }
