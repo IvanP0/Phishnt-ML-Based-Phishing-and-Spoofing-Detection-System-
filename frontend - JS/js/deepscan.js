@@ -29,7 +29,10 @@ export async function runDeepScan(emailId) {
     const resultDiv = document.getElementById("deep-scan-result");
     resultDiv.innerHTML = "<p>Scanning... (this can take up to 30 seconds)</p>";
 
-    const response = await fetch(`${API_URL}/deep-scan/${emailId}`, { method: "POST" });
+    const response = await fetch(`${API_URL}/deep-scan/${emailId}`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${state.token}` }
+    });
 
     if (!response.ok) {
         const error = await response.json();
@@ -53,9 +56,12 @@ export function initManualScanHandler() {
 
         resultDiv.innerHTML = "<p>Scanning... (this can take up to 30 seconds)</p>";
 
-        const response = await fetch(`${API_URL}/manual-deep-scan?user_id=${state.currentUser.id}`, {
+        const response = await fetch(`${API_URL}/manual-deep-scan`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${state.token}`
+            },
             body: JSON.stringify({ url })
         });
 

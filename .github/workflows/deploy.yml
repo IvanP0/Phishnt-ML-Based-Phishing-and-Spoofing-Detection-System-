@@ -19,4 +19,5 @@ jobs:
             git pull
             docker compose -p phishguard down
             docker system prune -f
+            docker rmi phishguard-frontend phishguard-api || true
             docker compose -p phishguard up -d --build

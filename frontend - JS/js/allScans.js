@@ -121,7 +121,9 @@ export function renderAllScans() {
 }
 
 export async function showAllScansDetail(scan) {
-    const response = await fetch(`${API_URL}/explain/${scan.id}`);
+    const response = await fetch(`${API_URL}/explain/${scan.id}`, {
+        headers: { "Authorization": `Bearer ${state.token}` }
+    });
     const explanation = await response.json();
 
     const detail = document.getElementById("all-scans-detail");
@@ -144,7 +146,10 @@ export async function showAllScansDetail(scan) {
         const resultDiv = document.getElementById("all-scans-deep-scan-result");
         resultDiv.innerHTML = "<p>Scanning... (this can take up to 30 seconds)</p>";
 
-        const scanResponse = await fetch(`${API_URL}/deep-scan/${scan.id}`, { method: "POST" });
+        const scanResponse = await fetch(`${API_URL}/deep-scan/${scan.id}`, {
+            method: "POST",
+            headers: { "Authorization": `Bearer ${state.token}` }
+        });
 
         if (!scanResponse.ok) {
             const error = await scanResponse.json();

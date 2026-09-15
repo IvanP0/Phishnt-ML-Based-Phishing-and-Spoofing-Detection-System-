@@ -1,8 +1,18 @@
 export const state = {
     currentUser: null,
+    token: null,
     resetUserId: null,
     allAuditLogs: [],
 };
+
+export function decodeToken(token) {
+    try {
+        const payload = token.split('.')[1];
+        return JSON.parse(atob(payload));
+    } catch {
+        return null;
+    }
+}
 
 export let riskChartInstance = null;
 export let timeChartInstance = null;

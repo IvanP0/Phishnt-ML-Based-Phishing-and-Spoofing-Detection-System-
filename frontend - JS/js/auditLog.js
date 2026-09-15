@@ -3,7 +3,14 @@ import { state } from './state.js';
 import { formatScanTime } from './utils.js';
 
 export async function renderAuditLog() {
-    const response = await fetch(`${API_URL}/audit-log`);
+    const response = await fetch(`${API_URL}/audit-log`, {
+        headers: { "Authorization": `Bearer ${state.token}` }
+    });
+
+    if (!response.ok) {
+        return;
+    }
+
     state.allAuditLogs = await response.json();
     filterAuditLog();
 }

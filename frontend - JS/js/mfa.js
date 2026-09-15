@@ -17,7 +17,10 @@ export function initMfaHandlers() {
     document.getElementById("mfa-setup-btn").addEventListener("click", async () => {
         const response = await fetch(`${API_URL}/mfa/setup`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${state.token}`
+            },
             body: JSON.stringify({ user_id: state.currentUser.id, username: state.currentUser.username })
         });
 
@@ -31,8 +34,11 @@ export function initMfaHandlers() {
 
         const response = await fetch(`${API_URL}/mfa/verify-setup`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ user_id: state.currentUser.id, code })
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${state.token}`
+            },
+            body: JSON.stringify({ code })
         });
 
         const status = document.getElementById("mfa-status");

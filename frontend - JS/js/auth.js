@@ -1,5 +1,5 @@
 import { API_URL } from './config.js';
-import { state } from './state.js';
+import { state, decodeToken } from './state.js';
 import { applyMfaStatusUI } from './mfa.js';
 import { loadHistory } from './history.js';
 
@@ -38,9 +38,16 @@ export function initLoginHandler() {
         }
 
         const result = await response.json();
-        result.username = username;
-        state.currentUser = result;
-        localStorage.setItem("currentUser", JSON.stringify(state.currentUser));
+        state.token = result.access_token;
+
+        const decoded = decodeToken(state.token);
+        state.currentUser = {
+            id: decoded.user_id,
+            role: decoded.role,
+            username: decoded.username
+        };
+
+        localStorage.setItem("token", state.token);
 
         document.getElementById("auth-section").style.display = "none";
         document.getElementById("app-section").style.display = "block";
@@ -165,8 +172,9 @@ export function initForgotPasswordHandlers() {
 
 export function initSignoutHandler() {
     document.getElementById("signout-btn").addEventListener("click", () => {
-        localStorage.removeItem("currentUser");
+        localStorage.removeItem("token");
         state.currentUser = null;
+        state.token = null;
         document.getElementById("app-section").style.display = "none";
         document.getElementById("auth-section").style.display = "block";
         document.getElementById("username").value = "";
@@ -179,9 +187,22 @@ export function initSignoutHandler() {
 }
 
 window.addEventListener("DOMContentLoaded", async () => {
-    const saved = localStorage.getItem("currentUser");
-    if (saved) {
-        state.currentUser = JSON.parse(saved);
+    const savedToken = localStorage.getItem("token");
+    if (savedToken) {
+        state.token = savedToken;
+        const decoded = decodeToken(savedToken);
+
+        if (!decoded || (decoded.exp && decoded.exp * 1000 < Date.now())) {
+            localStorage.removeItem("token");
+            return;
+        }
+
+        state.currentUser = {
+            id: decoded.user_id,
+            role: decoded.role,
+            username: decoded.username
+        };
+
         document.getElementById("auth-section").style.display = "none";
         document.getElementById("app-section").style.display = "block";
 

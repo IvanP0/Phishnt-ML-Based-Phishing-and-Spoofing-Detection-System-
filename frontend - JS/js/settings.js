@@ -14,8 +14,11 @@ export function initSettingsHandlers() {
 
         const response = await fetch(`${API_URL}/set-security-question`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ user_id: state.currentUser.id, question, answer })
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${state.token}`
+            },
+            body: JSON.stringify({ question, answer })
         });
 
         if (!response.ok) {
@@ -38,8 +41,11 @@ export function initDeleteAccountHandler() {
 
             const verifyResponse = await fetch(`${API_URL}/mfa/verify-code`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ user_id: state.currentUser.id, code })
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${state.token}`
+                },
+                body: JSON.stringify({ code })
             });
 
             if (!verifyResponse.ok) {
@@ -50,8 +56,11 @@ export function initDeleteAccountHandler() {
             if (!confirm("This will permanently delete your account. Are you sure?")) return;
         }
 
-        await fetch(`${API_URL}/account/${state.currentUser.id}`, { method: "DELETE" });
-        localStorage.removeItem("currentUser");
+        await fetch(`${API_URL}/account`, {
+            method: "DELETE",
+            headers: { "Authorization": `Bearer ${state.token}` }
+        });
+        localStorage.removeItem("token");
         location.reload();
     });
 }
