@@ -65,10 +65,44 @@ def init_db():
             created_at TEXT,
             FOREIGN KEY(email_id) REFERENCES emails(id)
         );
+        CREATE TABLE IF NOT EXISTS imap_cred (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        host TEXT,
+        email TEXT,
+        encrypted_password TEXT,
+        user_id INTEGER UNIQUE,
+        FOREIGN KEY(user_id) REFERENCES users(id)
+        );
     """)
     conn.commit()
     conn.close()
 
+def save_imap_creds(user_id, host, email, encrypted_password):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("""INSERT INTO imap_cred (user_id, host, email, encrypted_password) 
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET host=excluded.host, email=excluded.email, encrypted_password=excluded.encrypted_password""",
+        (user_id, host, email, encrypted_password),
+    )
+    conn.commit()
+    conn.close()
+
+def fetch_imap_creds(user_id: int):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT user_id, host, email, encrypted_password FROM imap_cred WHERE user_id = ?",
+        (user_id,),
+    )
+    row = cur.fetchone()
+    conn.close()
+    return {
+        "user_id": row[0],
+        "host": row[1],
+        "email": row[2],
+        "encrypted_password": row[3],
+    } if row else None
 
 def save_email(user_id, sender, subject, body, received_at, links) -> int:
     conn = get_connection()

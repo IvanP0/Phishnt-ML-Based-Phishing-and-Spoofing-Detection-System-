@@ -103,14 +103,26 @@
             <!-- Main content area -->
             <div class="app-main">
  
-                <div id="imap-form" class="card" style="display:none;">
-                    <h2>Connect Mailbox</h2>
-                    <input id="imap-host" placeholder="IMAP Server (e.g. imap.gmail.com)">
-                    <input id="imap-user" placeholder="Email Address">
-                    <input id="imap-pass" type="password" placeholder="App Password">
-                    <button id="imap-fetch-btn">Fetch Unread Emails</button>
+<div id="imap-form" class="card" style="display:none;">
+    <h2>Connect Mailbox</h2>
+
+    <div id="imap-saved-section" style="display:none;">
+        <p>Using your saved mailbox credentials.</p>
+        <button id="imap-fetch-saved-btn">Fetch Unread Emails</button>
+    </div>
+
+                    <div id="imap-fresh-section">
+                        <input id="imap-host" placeholder="IMAP Server (e.g. imap.gmail.com)">
+                        <input id="imap-user" placeholder="Email Address">
+                        <input id="imap-pass" type="password" placeholder="App Password">
+                        <label style="display:flex; align-items:center; gap:6px; font-size:0.85rem; margin: 8px 0;">
+                            <input type="checkbox" id="imap-remember" style="width:auto;">
+                            Remember these credentials
+                        </label>
+                        <button id="imap-fetch-btn">Fetch Unread Emails</button>
+                    </div>
                 </div>
- 
+                
                 <section id="page-email-scanner" class="page">
                     <div class="all-scans-shell">
 

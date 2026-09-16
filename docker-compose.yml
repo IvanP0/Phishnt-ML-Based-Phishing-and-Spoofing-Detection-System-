@@ -9,7 +9,10 @@ services:
       - .env
     volumes:
       - ./data:/app/data
-      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+    - DOCKER_HOST=tcp://proxy:2375
+    depends_on:
+    - proxy
     restart: unless-stopped
 
   frontend:
@@ -24,3 +27,16 @@ services:
     build: ./src/Scanner
     image: phishguard-scanner
     restart: "no"
+
+
+  proxy:
+    image: tecnativa/docker-socket-proxy
+    volumes:
+      - '/var/run/docker.sock:/var/run/docker.sock:ro'
+    environment:
+      - LOG_LEVEL=info # debug,info,notice,warning,err,crit,alert,emerge
+      - CONTAINERS=1
+      - IMAGES=1
+      - POST=1
+    restart: unless-stopped
+

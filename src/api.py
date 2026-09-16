@@ -14,7 +14,7 @@ from src.dashboard.auth import create_access_token
 from fastapi.security import HTTPBearer
 import jwt
 import os
-from src.dashboard.auth import create_access_token
+from src.dashboard.auth import create_access_token, imap_encrypt, imap_decrypt
 from src.result_store.db import (
     set_security_question,
     verify_security_answer,
@@ -41,6 +41,8 @@ from src.result_store.db import (
     log_action,
     health_check,
     check_user,
+    save_imap_creds,
+    fetch_imap_creds,
 )
 from src.pipeline import run_pipeline
 from src.threat_intelligence.sandbox_scanner import run_sandboxed_scan
@@ -49,7 +51,6 @@ from src.feature_engineering.tokenizer_utils import extract_domain
 from src.ingestion.imap_client import connect_to_mailbox, fetch_unread_emails
 from src.pipeline import run_pipeline_on_email
 from src.mfa import generate_totp_secret, generate_qr, get_totp_uri, verify_totp
-
 
 init_db()
 
@@ -73,7 +74,7 @@ def get_current_user(credentials=Depends(security)):
         user_dict = jwt.decode(
             credentials.credentials,
             os.getenv("SECRET_KEY"),
-            algorithms=os.getenv("ALGORITHM"),
+            algorithms=[os.getenv("ALGORITHM")],
         )
 
     except jwt.ExpiredSignatureError:
@@ -99,11 +100,6 @@ class TokenData(BaseModel):
 
 class ImapRequest(BaseModel):
     host: str
-    username: str
-    password: str
-
-
-class RegisterRequest(BaseModel):
     username: str
     password: str
 
@@ -161,6 +157,12 @@ class MfaLoginRequest(BaseModel):
     code: str
 
 
+class ImapUpdate(BaseModel):
+    host: str
+    username: str
+    password: str
+
+
 class MfaVerifyCodeRequest(BaseModel):
     code: str
 
@@ -178,18 +180,22 @@ def login(request: Request, payload: LoginRequest):
     log_action(
         f"login:{payload.username}", datetime.now().isoformat(), user_id=result["id"]
     )
-    token = create_access_token({
-        "user_id": result["id"],
-        "role": result["role"],
-        "username": payload.username,  
-    })
-    
+    token = create_access_token(
+        {
+            "user_id": result["id"],
+            "role": result["role"],
+            "username": payload.username,
+        }
+    )
+
     return {"access_token": token}
 
 
 @app.post("/analyze")
 @limiter.limit("10/minute")
-async def analyze(request: Request, file: UploadFile, current_user=Depends(get_current_user)):
+async def analyze(
+    request: Request, file: UploadFile, current_user=Depends(get_current_user)
+):
     raw_bytes = await file.read()
     return run_pipeline(current_user["user_id"], raw_bytes)
 
@@ -209,7 +215,9 @@ def explain(request: Request, email_id: int):
 
 @app.post("/imap-fetch")
 @limiter.limit("3/minute")
-def imap_fetch(request: Request, payload: ImapRequest, current_user=Depends(get_current_user)):
+def imap_fetch(
+    request: Request, payload: ImapRequest, current_user=Depends(get_current_user)
+):
     """
     Connects to a user's mailbox, fetches unread emails, and runs
     each one through the detection pipeline.
@@ -232,9 +240,63 @@ def imap_fetch(request: Request, payload: ImapRequest, current_user=Depends(get_
     return {"fetched": len(emails), "results": result_list}
 
 
+@app.post("/imap-update")
+def imap_update(payload: ImapUpdate, current_user=Depends(get_current_user)):
+
+    password_enc = imap_encrypt(payload.password)
+    save_imap_creds(
+        current_user["user_id"], payload.host, payload.username, password_enc
+    )
+
+    return {"message": "Imap password updated successfully"}
+
+
+@app.post("/imap-fetch-saved")
+@limiter.limit("3/minute")
+def imap_fetch_saved(request: Request, current_user=Depends(get_current_user)):
+    """
+    Connects to a user's mailbox using previously saved, encrypted
+    credentials, fetches unread emails, and runs each through the
+    detection pipeline.
+    """
+    imap_dict = fetch_imap_creds(current_user["user_id"])
+
+    if not imap_dict:
+        raise HTTPException(
+            404, "No saved mailbox credentials found. Please connect a mailbox first."
+        )
+
+    decrypted_pass = imap_decrypt(imap_dict["encrypted_password"])
+
+    try:
+        mail = connect_to_mailbox(
+            imap_dict["host"], imap_dict["email"], decrypted_pass, folder="INBOX"
+        )
+    except Exception as e:
+        raise HTTPException(400, f"Could not connect to mailbox: {str(e)}")
+
+    emails = fetch_unread_emails(mail)
+    mail.logout()
+
+    result_list = []
+    for email in emails:
+        result = run_pipeline_on_email(current_user["user_id"], email, source="imap")
+        result_list.append(result)
+
+    return {"fetched": len(emails), "results": result_list}
+
+
+@app.get("/imap-status")
+def imap_status(current_user=Depends(get_current_user)):
+    creds = fetch_imap_creds(current_user["user_id"])
+    return {"has_saved_credentials": creds is not None}
+
+
 @app.post("/deep-scan/{email_id}")
 @limiter.limit("2/minute")
-def start_deep_scan(request: Request, email_id: int, current_user=Depends(get_current_user)):
+def start_deep_scan(
+    request: Request, email_id: int, current_user=Depends(get_current_user)
+):
     """
     Runs a sandboxed deep scan on the given email's link and saves
     the result. This is synchronous and can take up to ~30 seconds.
@@ -250,7 +312,9 @@ def start_deep_scan(request: Request, email_id: int, current_user=Depends(get_cu
 
 
 @app.get("/deep-scan-result/{email_id}")
-def deep_scan_result(request: Request, email_id: int, current_user=Depends(get_current_user)):
+def deep_scan_result(
+    request: Request, email_id: int, current_user=Depends(get_current_user)
+):
     """
     Returns the saved deep scan result for an email, if one exists.
     """
@@ -305,7 +369,9 @@ def register(request: Request, payload: RegisterRequest):
 
 
 @app.post("/set-security-question")
-def set_question(payload: SetSecurityQuestionRequest, current_user=Depends(get_current_user)):
+def set_question(
+    payload: SetSecurityQuestionRequest, current_user=Depends(get_current_user)
+):
     """
     Sets or updates a user's security question.
     """
@@ -315,14 +381,16 @@ def set_question(payload: SetSecurityQuestionRequest, current_user=Depends(get_c
 
 @app.post("/manual-deep-scan")
 @limiter.limit("5/minute")
-def manual_deep_scan(request: Request, payload: ManualScanRequest, current_user= Depends(get_current_user)):
+def manual_deep_scan(
+    request: Request, payload: ManualScanRequest, current_user=Depends(get_current_user)
+):
 
     result = run_sandboxed_scan(payload.url)
     return result
 
 
 @app.post("/mfa/setup")
-def mfa_setup(payload: MfaSetupRequest,current_user=Depends(get_current_user)):
+def mfa_setup(payload: MfaSetupRequest, current_user=Depends(get_current_user)):
     """
     Generates a new TOTP secret for a user and returns a QR code
     (as base64) for them to scan with their authenticator app.
@@ -341,7 +409,7 @@ def mfa_setup(payload: MfaSetupRequest,current_user=Depends(get_current_user)):
 
 
 @app.post("/mfa/verify-setup")
-def mfa_verify_setup(payload: MfaVerifyRequest, current_user= Depends(get_current_user)):
+def mfa_verify_setup(payload: MfaVerifyRequest, current_user=Depends(get_current_user)):
     """
     Verifies the first code during setup. If correct, enables MFA
     for this user permanently.
@@ -380,11 +448,13 @@ def login_mfa(payload: MfaLoginRequest):
     log_action(
         f"login:{payload.username}", datetime.now().isoformat(), user_id=result["id"]
     )
-    token = create_access_token({
-        "user_id": result["id"],
-        "role": result["role"],
-        "username": payload.username,  
-    })
+    token = create_access_token(
+        {
+            "user_id": result["id"],
+            "role": result["role"],
+            "username": payload.username,
+        }
+    )
     return {"access_token": token}
 
 
@@ -406,22 +476,26 @@ def delete_scan_endpoint(email_id: int, current_user=Depends(get_current_user)):
 
 
 @app.delete("/account")
-def delete_account_endpoint(current_user = Depends(get_current_user)):
+def delete_account_endpoint(current_user=Depends(get_current_user)):
     delete_account(current_user["user_id"])
     return {"message": "Account deleted"}
 
 
 @app.get("/audit-log")
-def audit_log(user_id: int = None, action: str = None, current_user=Depends(get_current_user)):
+def audit_log(
+    user_id: int = None, action: str = None, current_user=Depends(get_current_user)
+):
 
-    if current_user['role'] != "admin":
+    if current_user["role"] != "admin":
         raise HTTPException(401, "Users cant access the audit logs")
-    
+
     return get_audit_log(user_id=user_id, action=action)
 
 
 @app.post("/mfa/verify-code")
-def verify_code_only(payload: MfaVerifyCodeRequest,current_user = Depends(get_current_user)):
+def verify_code_only(
+    payload: MfaVerifyCodeRequest, current_user=Depends(get_current_user)
+):
     """
     Verifies a TOTP code without side effects. Used for
     re-authentication (e.g. confirming destructive actions).
@@ -450,5 +524,3 @@ def app_health():
 
     else:
         raise HTTPException(500, f"There's an error with {error_dict.values()}")
-
-

@@ -138,18 +138,50 @@ export function initAnalyzeHandler() {
 }
 
 export function initImapHandler() {
-    document.getElementById("imap-btn").addEventListener("click", () => {
+    document.getElementById("imap-btn").addEventListener("click", async () => {
         const form = document.getElementById("imap-form");
-        form.style.display = form.style.display === "none" ? "block" : "none";
+        const isOpening = form.style.display === "none";
+        form.style.display = isOpening ? "block" : "none";
+
+        if (isOpening) {
+            const statusCheck = await fetch(`${API_URL}/imap-status`, {
+                headers: { "Authorization": `Bearer ${state.token}` }
+            });
+            const statusData = await statusCheck.json();
+
+            const savedSection = document.getElementById("imap-saved-section");
+            const freshSection = document.getElementById("imap-fresh-section");
+
+            if (statusData.has_saved_credentials) {
+                savedSection.style.display = "block";
+                freshSection.style.display = "none";
+            } else {
+                savedSection.style.display = "none";
+                freshSection.style.display = "block";
+            }
+        }
     });
 
     document.getElementById("imap-fetch-btn").addEventListener("click", async () => {
         const host = document.getElementById("imap-host").value;
         const username = document.getElementById("imap-user").value;
         const password = document.getElementById("imap-pass").value;
+        const remember = document.getElementById("imap-remember").checked;
 
         const btn = document.getElementById("imap-fetch-btn");
         setButtonLoading(btn, "Fetching...");
+
+        if (remember) {
+            await fetch(`${API_URL}/imap-update`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${state.token}`
+                },
+                body: JSON.stringify({ host, username, password })
+            });
+        }
+
         const response = await fetch(`${API_URL}/imap-fetch`, {
             method: "POST",
             headers: {
@@ -159,6 +191,28 @@ export function initImapHandler() {
             body: JSON.stringify({ host, username, password })
         });
         resetButton(btn);
+
+        if (!response.ok) {
+            const error = await response.json();
+            showToast(`Error: ${error.detail}`, "error");
+            return;
+        }
+
+        const data = await response.json();
+        showToast(`Fetched and analyzed ${data.fetched} email(s).`, "success");
+        loadHistory();
+    });
+
+    document.getElementById("imap-fetch-saved-btn").addEventListener("click", async () => {
+        const btn = document.getElementById("imap-fetch-saved-btn");
+        setButtonLoading(btn, "Fetching...");
+
+        const response = await fetch(`${API_URL}/imap-fetch-saved`, {
+            method: "POST",
+            headers: { "Authorization": `Bearer ${state.token}` }
+        });
+        resetButton(btn);
+
         if (!response.ok) {
             const error = await response.json();
             showToast(`Error: ${error.detail}`, "error");

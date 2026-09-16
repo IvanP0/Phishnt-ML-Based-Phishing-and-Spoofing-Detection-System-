@@ -2,7 +2,7 @@ import bcrypt
 from datetime import datetime, timezone, timedelta
 import jwt
 import os 
-
+from cryptography.fernet import Fernet
 
 
 def hash_password(password: str) -> str:
@@ -34,3 +34,12 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
 
     return encoded_jwt
 
+def imap_encrypt(password: str) -> str:
+    key = Fernet(os.getenv("IMAP_ENCRYPTION_KEY").encode())
+    token = key.encrypt(password.encode())
+    return token.decode()
+
+def imap_decrypt(token: str) -> str:
+    key = Fernet(os.getenv("IMAP_ENCRYPTION_KEY").encode())
+    password = key.decrypt(token.encode())
+    return password.decode()
