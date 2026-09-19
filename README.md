@@ -33,10 +33,10 @@ Guilherme Silva --- Risk & Deployment
 Leads risk scoring and result storage.
 Contributes to AWS/EC2 deployment and system configuration.
 Supports pipeline and dashboard integration.
-Develops risk, result-store, and deployment tests.
+Develops risk, result-store, and deployment tests.Develops end-to-end and security tests.
 Performs deployment and performance validation.
 Maintains project management materials, milestones, and deployment
-documentation.
+documentation.Maintains final project documentation
 
 Arjunn Ramachandran --- Security, Integration & Documentation
 
@@ -44,7 +44,6 @@ Leads security validation and system integration.
 Contributes to API/interface integration and configuration
 management.
 Supports ingestion, classification, and risk-scoring components.
-Develops end-to-end and security tests.
 Performs system-level validation and evaluation.
-Maintains final project documentation, budget/cost analysis, and
+ budget/cost analysis, and
 system evaluation.
