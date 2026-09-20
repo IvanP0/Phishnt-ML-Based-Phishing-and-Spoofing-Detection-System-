@@ -26,6 +26,11 @@ export function initLoginHandler() {
             }
         }
 
+        if (mfaCodeField.style.display !== "none" && !mfaCode.trim()) {
+            showToast("Please enter your MFA code.", "warning");
+            return;
+        }
+
         const endpoint = mfaCode ? "/login-mfa" : "/login";
         const body = mfaCode
             ? { username, password, code: mfaCode }

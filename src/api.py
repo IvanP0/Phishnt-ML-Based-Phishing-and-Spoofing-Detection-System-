@@ -2,7 +2,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from fastapi import Request, Depends
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import FastAPI, HTTPException, UploadFile, Response
 from fastapi.middleware.cors import CORSMiddleware
 import io
 from src.pipeline import tfidf_vectorizer, ngram_vectorizer
@@ -15,11 +15,13 @@ from fastapi.security import HTTPBearer
 import jwt
 import os
 from src.dashboard.auth import create_access_token, imap_encrypt, imap_decrypt
+import csv
 from src.result_store.db import (
     set_security_question,
     verify_security_answer,
     update_password,
     get_security_question,
+    get_scans_for_export
 )
 from pydantic import BaseModel
 from src.result_store.db import (
@@ -170,13 +172,13 @@ class MfaVerifyCodeRequest(BaseModel):
 @app.post("/login")
 @limiter.limit("5/minute")
 def login(request: Request, payload: LoginRequest):
-    """
-    Authenticates a user. Returns their id and role if valid,
-    or a 401 error if invalid.
-    """
     result = authenticate_user(payload.username, payload.password)
     if result is None:
         raise HTTPException(401, "Invalid credentials")
+
+    if is_mfa_enabled(result["id"]):
+        raise HTTPException(401, "MFA required. Use /login-mfa instead.")
+
     log_action(
         f"login:{payload.username}", datetime.now().isoformat(), user_id=result["id"]
     )
@@ -187,7 +189,6 @@ def login(request: Request, payload: LoginRequest):
             "username": payload.username,
         }
     )
-
     return {"access_token": token}
 
 
@@ -211,6 +212,27 @@ def explain(request: Request, email_id: int):
     if result is None:
         raise HTTPException(404, "No explanation found")
     return result
+
+@app.post("/csv-fetch")
+@limiter.limit("3/minute")
+def create_csv(request: Request, current_user=Depends(get_current_user)):
+    email_list = get_scans_for_export(current_user["user_id"])
+    output = io.StringIO()
+    writer = csv.writer(output)
+    try:
+        writer.writerow(["Sender", "Subject", "Received At", "Probability", "Risk Tier"])
+        for item in email_list:
+            writer.writerow(item)
+
+        return Response(
+            content=output.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=scan_export.csv"}
+        )
+    except Exception:
+        raise HTTPException(500, "Internal system error when exporting the csv file, please try again later")
+
+    
 
 
 @app.post("/imap-fetch")

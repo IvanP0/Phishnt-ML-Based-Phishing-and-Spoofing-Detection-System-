@@ -1,7 +1,7 @@
 import { API_URL } from './config.js';
 import { state } from './state.js';
 import { renderUserScopedChart } from './charts.js';
-import { formatScanTime } from './utils.js';
+import { setButtonLoading, resetButton, showToast, formatScanTime } from './utils.js';
 import { runDeepScan, renderDeepScanResult } from './deepscan.js';
 
 export function renderAllScans() {
@@ -11,7 +11,6 @@ export function renderAllScans() {
     const nameFilter = document.getElementById("user-id-filter").value.trim().toLowerCase();
     const dateFrom = document.getElementById("date-from").value;
     const dateTo = document.getElementById("date-to").value;
-    const filterValue = nameFilter;
 
     let scans = window.allScans;
 
@@ -24,9 +23,7 @@ export function renderAllScans() {
         toDate.setHours(23, 59, 59, 999);
         scans = scans.filter(s => s.received_at && new Date(s.received_at) <= toDate);
     }
-    if (filterValue) {
-        scans = scans.filter(s => s.subject.toLowerCase().includes(filterValue));
-    }
+
     const sortValue = document.getElementById("all-scans-sort").value;
     scans = [...scans].sort((a, b) => {
         if (sortValue === "date-desc") return new Date(b.received_at) - new Date(a.received_at);
@@ -35,13 +32,17 @@ export function renderAllScans() {
         if (sortValue === "score-asc") return a.probability - b.probability;
         return 0;
     });
-    if (scans.length === 0) {
-        list.innerHTML = '<p class="empty-state">No scans match your filters.</p>';
-        document.getElementById("user-scoped-chart-card").style.display = "none";
-        return;
-    }
 
     if (state.currentUser.role !== "admin") {
+        if (nameFilter) {
+            scans = scans.filter(s => s.subject.toLowerCase().includes(nameFilter));
+        }
+
+        if (scans.length === 0) {
+            list.innerHTML = '<p class="empty-state">No scans match your filters.</p>';
+            return;
+        }
+
         scans.forEach(scan => {
             const riskClass = "risk-" + scan.risk_tier.toLowerCase();
             const percentage = (scan.probability * 100).toFixed(0);
@@ -69,6 +70,13 @@ export function renderAllScans() {
     const matchingUsernames = Object.keys(groups).filter(name =>
         !nameFilter || name.toLowerCase().includes(nameFilter)
     );
+
+    if (matchingUsernames.length === 0) {
+        list.innerHTML = '<p class="empty-state">No scans match your filters.</p>';
+        document.getElementById("user-scoped-chart-card").style.display = "none";
+        return;
+    }
+
     matchingUsernames.sort((a, b) => {
         const avgA = groups[a].reduce((sum, s) => sum + s.probability, 0) / groups[a].length;
         const avgB = groups[b].reduce((sum, s) => sum + s.probability, 0) / groups[b].length;
@@ -133,6 +141,7 @@ export function renderAllScans() {
     }
 }
 
+
 export async function showAllScansDetail(scan) {
     const response = await fetch(`${API_URL}/explain/${scan.id}`, {
         headers: { "Authorization": `Bearer ${state.token}` }
@@ -184,4 +193,35 @@ export function initAllScansFilters() {
     document.getElementById("date-from").addEventListener("input", renderAllScans);
     document.getElementById("date-to").addEventListener("input", renderAllScans);
     document.getElementById("all-scans-sort").addEventListener("change", renderAllScans);
+}
+
+export function initExportHandler() {
+    document.getElementById("export-csv-btn").addEventListener("click", async () => {
+        const btn = document.getElementById("export-csv-btn");
+        setButtonLoading(btn, "Exporting...");
+
+        const response = await fetch(`${API_URL}/csv-fetch`, {
+            method: "POST",
+            headers: { "Authorization": `Bearer ${state.token}` }
+        });
+
+        resetButton(btn);
+
+        if (!response.ok) {
+            showToast("Failed to export CSV.", "error");
+            return;
+        }
+
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "scan_export.csv";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+
+        showToast("Export downloaded.", "success");
+    });
 }

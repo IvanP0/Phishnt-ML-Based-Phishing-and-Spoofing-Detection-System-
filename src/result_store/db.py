@@ -452,6 +452,21 @@ def get_all_scans(user_id: int, role: str = "user") -> list[dict]:
             for r in rows
         ]
 
+def get_scans_for_export(user_id: int) -> dict:
+
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute("SELECT user_id, sender, subject, received_at, probability, risk_tier FROM emails INNER JOIN results ON emails.id = results.id WHERE user_id = ?", (user_id,))
+
+    rows = cur.fetchall()
+    conn.close()
+
+    if not rows:
+        return None
+
+    return rows
+
 
 def set_totp_secret(user_id: int, secret: str) -> None:
     """

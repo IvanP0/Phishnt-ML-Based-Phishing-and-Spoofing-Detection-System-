@@ -40,7 +40,7 @@
                 <button id="register-btn" class="secondary">Register</button>
             </div>
 
-            <input id="mfa-code-input" placeholder="MFA Code (if enabled)" style="display:none;">
+            <input id="mfa-code-input" placeholder="MFA Code (if enabled)" style="display:none; margin-top: 20px">
 
 
             <p id="forgot-password-link">Forgot password?</p>
@@ -256,12 +256,15 @@
                                     <input id="date-from" type="date">
                                     <input id="date-to" type="date">
                                 </div>
-                                <select id="all-scans-sort">
-                                    <option value="date-desc">Newest first</option>
-                                    <option value="date-asc">Oldest first</option>
-                                    <option value="score-desc">Highest risk first</option>
-                                    <option value="score-asc">Lowest risk first</option>
-                                </select>
+                                <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px;">
+                                    <select id="all-scans-sort" style="flex: 1;">
+                                        <option value="date-desc">Newest first</option>
+                                        <option value="date-asc">Oldest first</option>
+                                        <option value="score-desc">Highest risk first</option>
+                                        <option value="score-asc">Lowest risk first</option>
+                                    </select>
+                                    <button id="export-csv-btn" class="secondary" style="width:auto; white-space:nowrap;">Export CSV</button>
+                                </div>
                                 <div id="all-scans-list"></div>
                             </div>
                             <div class="scan-detail" id="all-scans-detail">
