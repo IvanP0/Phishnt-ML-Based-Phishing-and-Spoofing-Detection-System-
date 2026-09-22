@@ -109,6 +109,7 @@
     <div id="imap-saved-section" style="display:none;">
         <p>Using your saved mailbox credentials.</p>
         <button id="imap-fetch-saved-btn">Fetch Unread Emails</button>
+        <p id="imap-change-creds-link" style="text-align:center; margin-top:10px; cursor:pointer; color: var(--accent-bright); font-size:0.85rem;">Change credentials</p>
     </div>
 
                     <div id="imap-fresh-section">
@@ -197,6 +198,10 @@
                         <input id="manual-url-input" placeholder="https://suspicious-link.com">
                         <button id="manual-scan-btn">🔍 Scan URL</button>
                         <div id="manual-scan-result"></div>
+                    </div>
+                    <div class="card">
+                        <h2>Recent Scan History</h2>
+                        <div id="link-scanner-history"></div>
                     </div>
                 </section>
 

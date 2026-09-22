@@ -77,16 +77,19 @@ def init_db():
     conn.commit()
     conn.close()
 
+
 def save_imap_creds(user_id, host, email, encrypted_password):
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("""INSERT INTO imap_cred (user_id, host, email, encrypted_password) 
+    cur.execute(
+        """INSERT INTO imap_cred (user_id, host, email, encrypted_password) 
            VALUES (?, ?, ?, ?)
            ON CONFLICT(user_id) DO UPDATE SET host=excluded.host, email=excluded.email, encrypted_password=excluded.encrypted_password""",
         (user_id, host, email, encrypted_password),
     )
     conn.commit()
     conn.close()
+
 
 def fetch_imap_creds(user_id: int):
     conn = get_connection()
@@ -97,12 +100,17 @@ def fetch_imap_creds(user_id: int):
     )
     row = cur.fetchone()
     conn.close()
-    return {
-        "user_id": row[0],
-        "host": row[1],
-        "email": row[2],
-        "encrypted_password": row[3],
-    } if row else None
+    return (
+        {
+            "user_id": row[0],
+            "host": row[1],
+            "email": row[2],
+            "encrypted_password": row[3],
+        }
+        if row
+        else None
+    )
+
 
 def save_email(user_id, sender, subject, body, received_at, links) -> int:
     conn = get_connection()
@@ -314,7 +322,10 @@ def get_deep_scan(email_id: int, user_id: int) -> dict | None:
 
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("SELECT result_json FROM deep_scans WHERE email_id = ? and user_id = ?", (email_id,user_id))
+    cur.execute(
+        "SELECT result_json FROM deep_scans WHERE email_id = ? and user_id = ?",
+        (email_id, user_id),
+    )
     row = cur.fetchone()
     conn.close()
 
@@ -328,7 +339,9 @@ def get_email_links(email_id: int, user_id: int) -> list[str]:
 
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("SELECT links FROM emails WHERE id = ? AND user_id = ?", (email_id, user_id))
+    cur.execute(
+        "SELECT links FROM emails WHERE id = ? AND user_id = ?", (email_id, user_id)
+    )
     row = cur.fetchone()
     conn.close()
 
@@ -406,7 +419,7 @@ def get_all_scans(user_id: int, role: str = "user") -> list[dict]:
     if role == "admin":
         cur.execute("""
             SELECT emails.id, emails.user_id, users.username, emails.sender, emails.subject,
-                emails.received_at, results.probability, results.risk_tier
+                   emails.received_at, results.probability, results.risk_tier, emails.links
             FROM emails
             JOIN results ON emails.id = results.email_id
             JOIN users ON emails.user_id = users.id
@@ -424,6 +437,7 @@ def get_all_scans(user_id: int, role: str = "user") -> list[dict]:
                 "received_at": r[5],
                 "probability": r[6],
                 "risk_tier": r[7],
+                "links": json.loads(r[8]) if r[8] else [],
             }
             for r in rows
         ]
@@ -431,7 +445,7 @@ def get_all_scans(user_id: int, role: str = "user") -> list[dict]:
         cur.execute(
             """
             SELECT emails.id, emails.sender, emails.subject, emails.received_at,
-                   results.probability, results.risk_tier
+                   results.probability, results.risk_tier, emails.links
             FROM emails JOIN results ON emails.id = results.email_id
             WHERE emails.user_id = ?
             ORDER BY emails.id DESC
@@ -448,16 +462,21 @@ def get_all_scans(user_id: int, role: str = "user") -> list[dict]:
                 "received_at": r[3],
                 "probability": r[4],
                 "risk_tier": r[5],
+                "links": json.loads(r[6]) if r[6] else [],
             }
             for r in rows
         ]
+
 
 def get_scans_for_export(user_id: int) -> dict:
 
     conn = get_connection()
     cur = conn.cursor()
 
-    cur.execute("SELECT user_id, sender, subject, received_at, probability, risk_tier FROM emails INNER JOIN results ON emails.id = results.id WHERE user_id = ?", (user_id,))
+    cur.execute(
+        "SELECT user_id, sender, subject, received_at, probability, risk_tier FROM emails INNER JOIN results ON emails.id = results.id WHERE user_id = ?",
+        (user_id,),
+    )
 
     rows = cur.fetchall()
     conn.close()
@@ -639,6 +658,7 @@ def get_audit_log(
         for r in rows
     ]
 
+
 def health_check():
     conn = get_connection()
     cur = conn.cursor()
@@ -649,6 +669,7 @@ def health_check():
         return None
     else:
         return {"status": "ok"}
+
 
 def check_user(user_id: int) -> bool:
 
@@ -663,4 +684,3 @@ def check_user(user_id: int) -> bool:
 
     else:
         return True
-

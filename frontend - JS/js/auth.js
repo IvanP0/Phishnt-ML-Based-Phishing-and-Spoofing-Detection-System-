@@ -207,11 +207,12 @@ export function initSignoutHandler() {
         localStorage.removeItem("token");
         state.currentUser = null;
         state.token = null;
-        updateTopbarUsername();
         document.getElementById("app-section").style.display = "none";
         document.getElementById("auth-section").style.display = "block";
         document.getElementById("username").value = "";
         document.getElementById("password").value = "";
+        document.getElementById("mfa-code-input").value = "";
+        document.getElementById("mfa-code-input").style.display = "none";
         document.getElementById("text-input").value = "";
         document.getElementById("file-input").value = "";
         document.getElementById("scan-list").innerHTML = "";

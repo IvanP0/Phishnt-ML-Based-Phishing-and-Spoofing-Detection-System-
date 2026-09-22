@@ -83,3 +83,31 @@ export function initManualScanHandler() {
         renderDeepScanResult(result, resultDiv);
     });
 }
+
+export function renderLinkScannerHistory() {
+    const container = document.getElementById("link-scanner-history");
+    const scans = (window.allScans || []).filter(s => s.links && s.links.length > 0);
+
+    if (scans.length === 0) {
+        container.innerHTML = '<p class="empty-state">No scanned emails with links yet.</p>';
+        return;
+    }
+
+    container.innerHTML = scans.map(scan => {
+        const riskClass = "risk-" + scan.risk_tier.toLowerCase();
+        const percentage = (scan.probability * 100).toFixed(0);
+        const linksHtml = scan.links.map(link =>
+            `<div style="font-size:0.8rem; color:var(--text-muted); word-break:break-all; margin-top:2px;">${link}</div>`
+        ).join("");
+
+        return `
+            <div class="scan-item">
+                <strong>Header:</strong> ${scan.subject}<br>
+                <strong>Scanned:</strong> ${formatScanTime(scan.received_at)}<br>
+                <strong>Score:</strong> <span class="risk-badge ${riskClass}">${scan.risk_tier}</span>
+                <span class="risk-percent">${percentage}%</span>
+                ${linksHtml}
+            </div>
+        `;
+    }).join("");
+}

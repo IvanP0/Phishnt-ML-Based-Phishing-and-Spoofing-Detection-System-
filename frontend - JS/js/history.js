@@ -161,6 +161,10 @@ export function initImapHandler() {
             }
         }
     });
+    document.getElementById("imap-change-creds-link").addEventListener("click", () => {
+        document.getElementById("imap-saved-section").style.display = "none";
+        document.getElementById("imap-fresh-section").style.display = "block";
+    });
 
     document.getElementById("imap-fetch-btn").addEventListener("click", async () => {
         const host = document.getElementById("imap-host").value;

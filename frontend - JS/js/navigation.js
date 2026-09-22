@@ -1,6 +1,8 @@
 import { renderAllScans } from './allScans.js';
 import { renderAdminTimeChart } from './charts.js';
 import { renderAuditLog } from './auditLog.js';
+import { renderLinkScannerHistory } from './deepscan.js';
+
 
 export function initNavigation() {
     document.querySelectorAll(".nav-item").forEach(btn => {
@@ -17,6 +19,9 @@ export function initNavigation() {
             }
             if (btn.dataset.page === "page-audit-log") {
                 renderAuditLog();
+            }
+            if (btn.dataset.page === "page-link-scanner") {
+                renderLinkScannerHistory();
             }
         });
     });
