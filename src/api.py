@@ -21,7 +21,7 @@ from src.result_store.db import (
     verify_security_answer,
     update_password,
     get_security_question,
-    get_scans_for_export
+    get_scans_for_export,
 )
 from pydantic import BaseModel
 from src.result_store.db import (
@@ -71,22 +71,23 @@ app.add_middleware(
 
 
 def get_current_user(credentials=Depends(security)):
-
     try:
         user_dict = jwt.decode(
             credentials.credentials,
             os.getenv("SECRET_KEY"),
             algorithms=[os.getenv("ALGORITHM")],
         )
-
     except jwt.ExpiredSignatureError:
         raise HTTPException(401, "Expired Token, please login again")
-
     except jwt.InvalidTokenError:
         raise HTTPException(401, "Invalid Token")
 
     if check_user(user_dict["user_id"]):
-        return {"user_id": user_dict["user_id"], "role": user_dict["role"]}
+        return {
+            "user_id": user_dict["user_id"],
+            "role": user_dict["role"],
+            "username": user_dict["username"],
+        }
     else:
         raise HTTPException(401, "Error while handling the access token")
 
@@ -213,6 +214,7 @@ def explain(request: Request, email_id: int):
         raise HTTPException(404, "No explanation found")
     return result
 
+
 @app.post("/csv-fetch")
 @limiter.limit("3/minute")
 def create_csv(request: Request, current_user=Depends(get_current_user)):
@@ -220,19 +222,22 @@ def create_csv(request: Request, current_user=Depends(get_current_user)):
     output = io.StringIO()
     writer = csv.writer(output)
     try:
-        writer.writerow(["Sender", "Subject", "Received At", "Probability", "Risk Tier"])
+        writer.writerow(
+            ["Sender", "Subject", "Received At", "Probability", "Risk Tier"]
+        )
         for item in email_list:
             writer.writerow(item)
 
         return Response(
             content=output.getvalue(),
             media_type="text/csv",
-            headers={"Content-Disposition": "attachment; filename=scan_export.csv"}
+            headers={"Content-Disposition": "attachment; filename=scan_export.csv"},
         )
     except Exception:
-        raise HTTPException(500, "Internal system error when exporting the csv file, please try again later")
-
-    
+        raise HTTPException(
+            500,
+            "Internal system error when exporting the csv file, please try again later",
+        )
 
 
 @app.post("/imap-fetch")

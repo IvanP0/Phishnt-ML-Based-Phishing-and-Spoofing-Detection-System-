@@ -1,7 +1,16 @@
-const API_URL = "http://13.55.162.247:8000";
+const API_URL = "https://phishnt.site/api";
 
-chrome.storage.local.get(["userId"], (data) => {
-    if (data.userId) {
+function decodeToken(token) {
+    try {
+        const payload = token.split('.')[1];
+        return JSON.parse(atob(payload));
+    } catch {
+        return null;
+    }
+}
+
+chrome.storage.local.get(["token"], (data) => {
+    if (data.token) {
         document.getElementById("login-view").style.display = "none";
         document.getElementById("scan-view").style.display = "block";
     }
@@ -22,15 +31,15 @@ document.getElementById("login-btn").addEventListener("click", async () => {
         return;
     }
 
-    const user = await response.json();
-    chrome.storage.local.set({ userId: user.id, role: user.role });
+    const result = await response.json();
+    chrome.storage.local.set({ token: result.access_token });
 
     document.getElementById("login-view").style.display = "none";
     document.getElementById("scan-view").style.display = "block";
 });
 
 document.getElementById("logout-btn").addEventListener("click", () => {
-    chrome.storage.local.remove(["userId", "role"], () => {
+    chrome.storage.local.remove(["token"], () => {
         document.getElementById("scan-view").style.display = "none";
         document.getElementById("login-view").style.display = "block";
         document.getElementById("result").style.display = "none";
@@ -43,6 +52,8 @@ document.getElementById("scan-btn").addEventListener("click", async () => {
     resultDiv.style.display = "none";
     status.innerText = "Extracting email...";
 
+    const { token } = await chrome.storage.local.get(["token"]);
+
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
     chrome.tabs.sendMessage(tab.id, { action: "extractEmail" }, async (email) => {
@@ -53,8 +64,6 @@ document.getElementById("scan-btn").addEventListener("click", async () => {
 
         status.innerText = "Analyzing...";
 
-        const { userId } = await chrome.storage.local.get(["userId"]);
-
         const textBlob = new Blob(
             [`From: ${email.sender}\nSubject: ${email.subject}\n\n${email.body}`],
             { type: "text/plain" }
@@ -62,18 +71,24 @@ document.getElementById("scan-btn").addEventListener("click", async () => {
         const formData = new FormData();
         formData.append("file", textBlob, "gmail_email.txt");
 
-        const response = await fetch(`${API_URL}/analyze?user_id=${userId}`, {
+        const response = await fetch(`${API_URL}/analyze`, {
             method: "POST",
+            headers: { "Authorization": `Bearer ${token}` },
             body: formData
         });
 
+        if (!response.ok) {
+            status.innerText = "Scan failed. Try logging in again.";
+            return;
+        }
+
         const result = await response.json();
         status.innerText = "";
-        renderResult(result);
+        renderResult(result, token);
     });
 });
 
-async function renderResult(result) {
+async function renderResult(result, token) {
     const resultDiv = document.getElementById("result");
 
     if (result.error) {
@@ -87,7 +102,9 @@ async function renderResult(result) {
 
     let explanationHtml = "";
     if (result.email_id) {
-        const explainResponse = await fetch(`${API_URL}/explain/${result.email_id}`);
+        const explainResponse = await fetch(`${API_URL}/explain/${result.email_id}`, {
+            headers: { "Authorization": `Bearer ${token}` }
+        });
         if (explainResponse.ok) {
             const explanation = await explainResponse.json();
             const keywords = explanation.matched_keywords.map(k => `<span class="chip">${k}</span>`).join("");
@@ -102,7 +119,7 @@ async function renderResult(result) {
         <p><strong>Sender:</strong> ${result.sender}</p>
         <p><strong>Risk:</strong> <span class="risk-badge ${riskClass}">${result.risk_tier}</span> ${percentage}%</p>
         ${explanationHtml}
-        <a class="view-link" href="http://localhost:8080" target="_blank">View full report on dashboard →</a>
+        <a class="view-link" href="https://phishnt.site" target="_blank">View full report on dashboard →</a>
     `;
     resultDiv.style.display = "block";
 }
