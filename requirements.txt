@@ -98,7 +98,7 @@ tqdm==4.70.0
 trove-classifiers==2026.6.1.19
 typing-inspection==0.4.4
 typing_extensions==4.16.0
-urllib3==2.7.0
+urllib3==2.8.0
 uvicorn==0.52.1
 virtualenv==21.7.9
 websockets==16.1.1
