@@ -53,7 +53,7 @@ numpy==2.5.1
 packaging==26.2
 pandas==3.0.5
 pbs-installer==2026.9.1
-pillow==12.3.0
+pillow==13.0.0
 pkginfo==1.13
 platformdirs==4.11.8
 playwright==1.62.0
