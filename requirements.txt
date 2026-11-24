@@ -26,7 +26,7 @@ fernet==1.0.1
 filelock==3.32.6
 findpython==0.8.0
 gitdb==4.0.12
-GitPython==3.1.57
+GitPython==3.2.1
 greenlet==3.5.5
 h11==0.16.0
 httpcore==1.0.9
