@@ -61,7 +61,7 @@ poetry==2.4.3
 poetry-core==2.4.0
 protobuf==7.35.1
 pyaes==1.6.1
-pyarrow==24.0.0
+pyarrow==26.0.1
 pycparser==3.0
 pydantic==2.13.4
 pydantic_core==2.46.4
